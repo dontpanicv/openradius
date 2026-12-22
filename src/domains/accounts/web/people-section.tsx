@@ -52,7 +52,7 @@ export function PeopleSection() {
 			{add.failed ? <Text role="alert">That did not work. Try again.</Text> : null}
 			<Confirm
 				title={removing && `Remove ${removing.name}?`}
-				text="Their account goes, with their Pis and machines on this server. Nothing on their computers is deleted."
+				text="Their account goes, with their Pis, machines and artifacts on this server. Nothing on their computers is deleted."
 				action="Remove"
 				confirmed={() => {
 					if (removing) object?.remove({ id: removing.id }, context).catch(console.error);

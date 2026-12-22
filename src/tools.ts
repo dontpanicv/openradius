@@ -3,6 +3,7 @@
 
 import { Layer } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
+import { artifactTools } from "./domains/artifacts/index.ts";
 import { directoryTools } from "./domains/directory/index.ts";
 import { rosterTools } from "./domains/roster/index.ts";
 import { searchTools } from "./domains/search/index.ts";
@@ -16,5 +17,5 @@ export const toolRoutes = McpServer.layerHttp({
 	// A Pi keeps one; they are made again when one is gone.
 	maxSessions: 1_000,
 	allowSubscriptions: false,
-	registrations: Layer.mergeAll(directoryTools, rosterTools, searchTools),
+	registrations: Layer.mergeAll(directoryTools, rosterTools, searchTools, artifactTools),
 }).pipe(Layer.provide(callers.layer));

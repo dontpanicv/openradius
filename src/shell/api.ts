@@ -7,6 +7,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Context, Effect, Layer } from "effect";
 import { WebSocketServer } from "ws";
 import { Accounts, accountsFacet } from "../domains/accounts/index.ts";
+import { artifactsFacet } from "../domains/artifacts/index.ts";
 import { connectingFacet } from "../domains/connecting/index.ts";
 import { directoryFacet } from "../domains/directory/index.ts";
 import { viewingFacet } from "../domains/viewing/index.ts";
@@ -30,6 +31,7 @@ export class ShellApi extends Context.Service<
 			const report = (error: unknown) => run(Effect.logWarning("A web app object failed", error));
 			const facets = yield* Effect.all({
 				accounts: accountsFacet,
+				artifacts: artifactsFacet,
 				directory: directoryFacet,
 				connecting: connectingFacet,
 				viewing: viewingFacet,

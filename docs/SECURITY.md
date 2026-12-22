@@ -31,18 +31,22 @@ What a person may do *inside* a Pi is up to the Pi. This server only tells it, t
 - **A stolen database.** Tokens and links are stored as hashes. Browser sessions are not: they are signed with a secret
   that is in the same file. Remove the file's reader first, then sign everyone out by deleting `data/` or the accounts.
 - **Access that was taken back.** Removing a person, a Pi, a machine or a guest closes what they have open at once.
+- **A page an agent published.** An artifact is shown on an origin of its own, without cookies, in a sandbox. It can run
+  scripts and load files from https addresses, but not read the web app or a Pi, or send requests by script.
 - **A flood.** Sizes, waiting times and numbers of connections are bounded; a slow reader costs its window and no more.
 - **Headers that lie.** Those a visitor sends about who they are, are dropped before a request reaches a Pi.
 
 ## What is not
 
+- **Guests in a Pi use its owner's tools.** Someone you let work in a session can have its agent read your private artifacts
+  and the names of your Pis. Turn off "Add Radius tools to Pi" where that matters.
 - A denial of service from the internet. Put a private network or a filtering proxy in front.
 - A malicious Pi whose owner you gave an account: its pages can try to trick you, as any website can.
 - Your passkeys, and the devices they are on.
 
 ## What it keeps
 
-Accounts, passkeys, hashes of tokens, names of Pis and machines, and who has access. **Nothing that passes through a Pi is
+Accounts, passkeys, hashes of tokens, names of Pis and machines, who has access, and what agents published here. **Nothing that passes through a Pi is
 stored or logged.**
 
 ## Reporting a problem

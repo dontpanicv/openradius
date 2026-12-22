@@ -46,6 +46,22 @@ export async function becomeOwner({ page }: Person, server: TestServer, name: st
 
 type Status = { readonly status: string; readonly code?: string; readonly uri?: string; readonly url?: string };
 
+/** Has the server's `owner` make an account for `person`. */
+export async function becomeMember(owner: Person, person: Person, server: TestServer, name: string): Promise<void> {
+	const tab = await owner.context.newPage();
+	await owner.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await tab.goto(server.shell);
+	await tab.getByRole("button", { name: "Add a person" }).click();
+	await tab.getByRole("button", { name: "Copy link for a new person" }).click();
+	await person.page.goto(await tab.evaluate(() => navigator.clipboard.readText()));
+	await person.page.getByLabel("Your name").fill(name);
+	await person.page.getByRole("button", { name: "Continue" }).click();
+	await person.page.getByRole("button", { name: "Add a passkey" }).click();
+	await person.page.getByText("No Pi is connected yet").waitFor();
+	await tab.getByRole("listitem").filter({ hasText: name }).waitFor();
+	await tab.close();
+}
+
 /** Waits until `pi` says it is signed in. */
 export function signedIn(pi: TestPi): Promise<Status> {
 	return eventually("the Pi is signed in", async () => {

@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ECHO, startModel } from "../support/model.ts";
 import {
 	ask,
+	becomeMember,
 	becomeOwner,
 	connectByCode,
 	newPerson,
@@ -36,7 +37,7 @@ beforeAll(async () => {
 	dave = await newPerson(browser);
 	await becomeOwner(ann, server, "Ann");
 	// Before the Pi signs in: it reads who has an account here then, and once a minute.
-	await addMember(dave, "Dave");
+	await becomeMember(ann, dave, server, "Dave");
 	await connectByCode(ann, await startPi(cleanup, server, { models: await startModel(cleanup) }));
 	const frame = await openPi(ann, server);
 	await frame.getByText("Coding", { exact: true }).first().click();
@@ -64,22 +65,6 @@ const PATIENT = { timeout: 30_000 };
 async function shownAfterReload(page: Page): Promise<string> {
 	await page.reload();
 	return page.locator("body").innerText();
-}
-
-/** Has Ann, the server's owner, make an account for `person`. */
-async function addMember(person: Person, name: string): Promise<void> {
-	const tab = await ann.context.newPage();
-	await ann.context.grantPermissions(["clipboard-read", "clipboard-write"]);
-	await tab.goto(server.shell);
-	await tab.getByRole("button", { name: "Add a person" }).click();
-	await tab.getByRole("button", { name: "Copy link for a new person" }).click();
-	await person.page.goto(await tab.evaluate(() => navigator.clipboard.readText()));
-	await person.page.getByLabel("Your name").fill(name);
-	await person.page.getByRole("button", { name: "Continue" }).click();
-	await person.page.getByRole("button", { name: "Add a passkey" }).click();
-	await person.page.getByText("No Pi is connected yet").waitFor();
-	await tab.getByRole("listitem").filter({ hasText: name }).waitFor();
-	await tab.close();
 }
 
 /** Opens who has access to the session on screen. */
@@ -144,7 +129,7 @@ describe("someone with an invite link and no account", () => {
 
 describe("someone with an account here", () => {
 	it("is added by this server's owner", async () => {
-		await addMember(carol, "Carol");
+		await becomeMember(ann, carol, server, "Carol");
 		// The people of the server are its owner's to see and change.
 		expect(await carol.page.getByRole("heading", { name: "People", exact: true }).count()).toBe(0);
 	});

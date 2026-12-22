@@ -7,6 +7,7 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { Data, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { ADDRESS_HEADER } from "./domains/accounts/index.ts";
+import { ArtifactPages } from "./domains/artifacts/index.ts";
 import { connectingRoutes } from "./domains/connecting/index.ts";
 import { directoryRoutes } from "./domains/directory/index.ts";
 import { Relay } from "./domains/relay/index.ts";
@@ -47,6 +48,7 @@ export const frontDoor = Effect.gen(function* () {
 	const relay = yield* Relay;
 	const tunnel = yield* Tunnel;
 	const site = yield* Site;
+	const artifacts = yield* ArtifactPages;
 	const api = yield* ShellApi;
 	const gatewayHandler = yield* NodeHttpServer.makeHandler(yield* HttpRouter.toHttpEffect(gatewayRoutes), {
 		scope: yield* Effect.scope,
@@ -67,7 +69,9 @@ export const frontDoor = Effect.gen(function* () {
 		response.on("error", () => response.destroy());
 		const host = request.headers.host ?? "";
 		request.headers[ADDRESS_HEADER] = clientAddress(request);
-		if (tunnel.serves(host)) tunnel.request(request, response);
+		const artifact = artifacts.artifactAt(host);
+		if (artifact !== undefined) artifacts.request(request, response, artifact);
+		else if (tunnel.serves(host)) tunnel.request(request, response);
 		else if (host === shellHost && request.url?.startsWith("/api/join/")) joinHandler(request, response);
 		else if (host === shellHost) site.request(request, response);
 		else if (host === gatewayHost) gatewayHandler(request, response);

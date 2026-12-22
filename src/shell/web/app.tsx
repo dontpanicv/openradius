@@ -5,6 +5,7 @@ import { Button, Container, Page, PageHeader } from "@earendil-works/elanor-reac
 import { useCallback, useMemo } from "react";
 import { Account } from "../../domains/accounts/contract.ts";
 import { AddDeviceSection, PasskeysSection, PeopleSection, signOut } from "../../domains/accounts/web.ts";
+import { ArtifactPage, ArtifactsSection } from "../../domains/artifacts/web.ts";
 import { AddMachine, AuthorizePage, DevicePage, OtherConnectionsSection } from "../../domains/connecting/web.ts";
 import type { ListedServer } from "../../domains/directory/contract.ts";
 import { ServersSections, useServers } from "../../domains/directory/web.ts";
@@ -12,6 +13,8 @@ import { ForwardPage, PiPage } from "../../domains/viewing/web.ts";
 import { Centered } from "../../platform/web/centered.tsx";
 import { linkTo, usePath } from "../../platform/web/routes.ts";
 import styles from "./app.module.css";
+
+const ARTIFACT_PATH = /^\/artifact\/([0-9a-f]{24})$/;
 
 const PI_PATH = /^\/pi\/([^/]+)\/([0-9a-f-]{36})(?:\/|$)/;
 
@@ -22,6 +25,7 @@ export function App() {
 	const addressOf = useCallback((server: string) => `/pi/${organization}/${server}`, [organization]);
 	const addressOfListed = useCallback((server: ListedServer) => addressOf(server.id), [addressOf]);
 	const [, inOrganization, server] = PI_PATH.exec(path) ?? [];
+	const artifact = ARTIFACT_PATH.exec(path)?.[1];
 
 	if (path === "/device") return <DevicePage />;
 	if (path === "/authorize") return <AuthorizePage />;
@@ -37,6 +41,7 @@ export function App() {
 			/>
 		);
 	}
+	if (artifact !== undefined) return <ArtifactPage key={artifact} id={artifact} />;
 	switch (path) {
 		case "/":
 			return <Home servers={servers} addressOf={addressOfListed} />;
@@ -71,6 +76,7 @@ function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: 
 				</PageHeader.Root>
 				<ServersSections addressOf={addressOf} addMachine={<AddMachine />} />
 				{servers === undefined ? null : <OtherConnectionsSection listed={listed} />}
+				<ArtifactsSection />
 				<PeopleSection />
 				<PasskeysSection />
 				<AddDeviceSection />

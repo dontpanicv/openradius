@@ -2,6 +2,7 @@
 
 import { Layer } from "effect";
 import { Accounts } from "./domains/accounts/index.ts";
+import { ArtifactPages, Artifacts } from "./domains/artifacts/index.ts";
 import { SignIns } from "./domains/connecting/index.ts";
 import { Directory } from "./domains/directory/index.ts";
 import { Relay } from "./domains/relay/index.ts";
@@ -28,6 +29,8 @@ export const serverLayer = (env: Environment) =>
 		Layer.provideMerge(Relay.layer),
 		Layer.provideMerge(SignIns.layer),
 		Layer.provideMerge(Directory.layer),
+		Layer.provideMerge(ArtifactPages.layer),
+		Layer.provideMerge(Artifacts.layer),
 		Layer.provideMerge(Tokens.layer),
 		Layer.provideMerge(accountsLayer(env)),
 	);

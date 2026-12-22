@@ -1,6 +1,7 @@
 # Roadmap
 
-What comes after the milestones in [PLAN.md](PLAN.md). **Done: 1 and 2.**
+What comes after the milestones in [PLAN.md](PLAN.md). **Done: 1, 2 and the first
+version of 3.**
 
 Suggested order: MCP tools come first because web search and artifacts reach agents through them. Backup stands alone.
 
@@ -42,13 +43,19 @@ tools to Pi" is on (`apps/roam/plugins/radius/mcp-sync.ts`). It speaks Streamabl
 **What clients expect:** Radius's public API (`https://radius.pi.dev/v1/openapi.json`) has routes to publish, list, read
 and delete artifacts, upload folders, and set visibility and expiry. Agents reach them through MCP.
 
-**First version:** single HTML and Markdown files, private or members only, with versions and an expiry date.
+**First version, done:** single HTML and Markdown documents, private or for everyone with an account here, with versions and
+a day they are deleted. Agents use Radius's tool names; the web app shows them.
 **Later:** folders, public links, then viewers for diagrams, data, recordings and Pi sessions.
 
+**Decided**
+- Each artifact has an origin of its own, `art--<id>` under the tunnel's name, so it needs no other DNS or certificate. The
+  origin has no cookies: the web app opens a page with a ticket that lasts a minute, in a sandbox without an origin.
+- Scripts run, and may load libraries from https addresses, but make no requests. Markdown runs no scripts.
+- They lie in the database, so its backup holds them. One has up to 4 MB and 50 versions, one person's together 250 MB.
+- A removed member's artifacts go with the account.
+
 **To decide**
-- Isolation: artifacts run untrusted scripts, so they need an origin apart from the shell, the gateway and every Pi.
 - Whether public links are allowed at all, since they need part of the server exposed to the internet.
-- Storage limits, and what happens to a removed member's artifacts.
 
 ## 4. Backup
 
