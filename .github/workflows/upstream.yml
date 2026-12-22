@@ -1,0 +1,42 @@
+# Pi Roam releases often, and nothing but its clients says what this server has to speak: once a week the newest ones
+# run against it. A failure says what changed before anyone updates their Pi.
+name: newest Pi Roam
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
+    env:
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save @earendil-works/pi-roam@latest
+      - id: version
+        run: echo "version=$(node -p "require('./node_modules/@earendil-works/pi-roam/package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/github-script@v8
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        with:
+          script: |
+            const title = `The tests fail with Pi Roam ${process.env.VERSION}`;
+            const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: "open" });
+            if (open.some((issue) => issue.title === title)) return;
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.create({ ...context.repo, title, body: `Found by the weekly run: ${run}` });

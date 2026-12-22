@@ -11,9 +11,16 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    # Its browsers and what they need: installing them takes a runner up to a quarter of an hour. The version is
+    # Playwright's in package.json.
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
+    env:
+      # Where the image keeps its browsers; the checkout belongs to another user than the container's.
+      HOME: /root
     steps:
       - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v7
         with:
           node-version: 26.15.1
@@ -21,6 +28,5 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      # Real Pis (the released pi-roam) and real browsers against this server.
-      - run: npx playwright install --with-deps chromium-headless-shell webkit
+      # Real Pis and machines (the released pi-roam and pi-env) and real browsers against this server.
       - run: npm run test:e2e
