@@ -92,7 +92,7 @@ export function PiPage({ base, server, servers, addressOf }: PiPageProps) {
 	}, [online, state]);
 
 	return (
-		<div className={styles.page}>
+		<div className={styles.page} data-state={state}>
 			<iframe
 				ref={frame}
 				className={styles.frame}

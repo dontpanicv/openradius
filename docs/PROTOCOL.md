@@ -50,9 +50,29 @@ The host link's upgrade answer names the Pi's addresses: `x-radius-origin`, `x-r
 
 A Pi's answer to a joining channel may carry `x-radius-admit`. The relay acts on it and never passes it on.
 
+## What this server answers
+
+Found while building; checked against a real Pi 1.11, unless it says otherwise.
+
+- **`/__grant?token=&path=`**: `302` to the path with the view cookie, `204` with it when there is no `path`, `403` for a
+  token that was used, expired, is for another host or comes from another site (`Sec-Fetch-Site: cross-site`).
+- **A request without a view**: a page load goes to the gateway's `/pi/forward?host=&path=` (`302`), anything else is `401`.
+  In a tab, `/pi/forward` goes on to the shell. In the shell's frame it answers a page that tells the shell to open the Pi
+  again. The desktop app reads `path` alone.
+- **The shell's frame** opens at a grant's address. The page speaks the host bridge (`plugins/host-bridge/spec/README.md`)
+  over `postMessage`. When it says `signedOut`, the shell sends the frame to `/_p4/sign-in/radius/#route=<route>`, which
+  signs in whom the relay names and goes on to the route.
+- **Request headers** for a Pi's page: hop-by-hop ones, cookies, client addresses and everything named `x-radius-*` or
+  `x-pi-radius-*` are dropped, `x-radius-shell-origin` is added. **Answer headers**: hop-by-hop ones, `set-cookie`,
+  `clear-site-data`, `alt-svc` and `x-radius-*` are dropped.
+- **WebSockets**: a host never says which subprotocol its own server chose. The relay answers the browser with the first
+  one offered.
+- **`replace=1`** ends the connected host with 1012 "Server host replaced"; without it a second host gets `409`. A host
+  whose sign-in ended is closed with 1008, and its next connect gets `401`.
+- **Invalid messages** from a host are ignored, or end their own channel. Radius ends the whole host instead.
+- **Credit** goes back in parts of at least 64 KiB of the 256 KiB window.
+
 ## Open questions
 
-- Exact `/__grant` address and status codes for each kind of caller.
-- How the shell frames a Pi's page and signs it in (`apps/roam/plugins/host-bridge/spec/`).
-- Which headers the relay must strip or add on tunnel requests.
-- What `replace=1`, close codes and reconnect timing mean on the server's side.
+- How `pi-env` (host protocol v5) differs in practice (milestone 3).
+- Whether the desktop app needs anything `/__grant` and `radius-open` don't give yet (milestone 2).

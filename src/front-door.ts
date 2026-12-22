@@ -74,9 +74,10 @@ export const frontDoor = Effect.gen(function* () {
 			server.once("error", (error) => resume(Effect.fail(new ListenError({ message: error.message }))));
 			server.listen(listen.port, listen.host, () => resume(Effect.void));
 		}),
+		// Not waited for: WebSockets keep the server open, and those are closed by the parts below this one.
 		() =>
-			Effect.callback<void>((resume) => {
-				server.close(() => resume(Effect.void));
+			Effect.sync(() => {
+				server.close();
 				server.closeAllConnections();
 			}),
 	);

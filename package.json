@@ -15,6 +15,7 @@
 	"scripts": {
 		"build": "node scripts/build-web.ts",
 		"start": "node src/main.ts serve",
+		"try": "npm run build && node scripts/try.ts",
 		"check": "biome check . && tsc && depcruise src && stylelint 'src/**/*.css' && secretlint '**/*' && node scripts/check-private.ts",
 		"format": "biome check --write . && stylelint --fix 'src/**/*.css'",
 		"test": "vitest run --project unit",

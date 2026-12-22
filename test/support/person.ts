@@ -1,0 +1,80 @@
+// A person with a browser: a passkey that answers by itself, and what they do in the web app.
+
+import { type Browser, type BrowserContext, type CDPSession, chromium, type Page } from "playwright";
+import { type Cleanup, eventually, type TestPi, type TestServer } from "./processes.ts";
+
+export const DESKTOP = { width: 1280, height: 800 };
+export const PHONE = { width: 390, height: 844 };
+
+export async function startBrowser(cleanup: Cleanup): Promise<Browser> {
+	// Names under example.com are this machine, with a certificate of the test's own (`proxy.ts`).
+	const args = ["--host-resolver-rules=MAP *.example.com 127.0.0.1", "--ignore-certificate-errors"];
+	const browser = await chromium.launch({ args });
+	cleanup.add(() => browser.close());
+	return browser;
+}
+
+export type Person = { readonly context: BrowserContext; readonly page: Page; readonly devtools: CDPSession };
+
+/** A browser of its own (cookies, storage) with a passkey device. */
+export async function newPerson(browser: Browser, viewport = DESKTOP): Promise<Person> {
+	const context = await browser.newContext({ viewport });
+	const page = await context.newPage();
+	const devtools = await context.newCDPSession(page);
+	await devtools.send("WebAuthn.enable");
+	await devtools.send("WebAuthn.addVirtualAuthenticator", {
+		options: {
+			protocol: "ctap2",
+			transport: "internal",
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+			automaticPresenceSimulation: true,
+		},
+	});
+	return { context, page, devtools };
+}
+
+/** Makes the owner's account by the server's first link, with a passkey. */
+export async function becomeOwner({ page }: Person, server: TestServer, name: string): Promise<void> {
+	await page.goto(await server.link());
+	await page.getByLabel("Your name").fill(name);
+	await page.getByRole("button", { name: "Continue" }).click();
+	await page.getByRole("button", { name: "Add a passkey" }).click();
+	await page.getByRole("heading", { name: "Pis", exact: true }).waitFor();
+}
+
+type Status = { readonly status: string; readonly code?: string; readonly uri?: string; readonly url?: string };
+
+/** Waits until `pi` says it is signed in. */
+export function signedIn(pi: TestPi): Promise<Status> {
+	return eventually("the Pi is signed in", async () => {
+		const status = (await pi.command("radius-status")) as Status;
+		return status.status === "signedIn" && status;
+	});
+}
+
+/** Signs `pi` in to this person's account by device code. */
+export async function connectByCode({ page }: Person, pi: TestPi): Promise<void> {
+	const { code = "", uri = "" } = (await pi.command("radius-login")) as Status;
+	await page.goto(uri);
+	await page.getByLabel("Code").fill(code.toLowerCase());
+	await page.getByRole("button", { name: "Continue" }).click();
+	await page.getByRole("button", { name: "Connect" }).click();
+	await page.getByRole("heading", { name: "Connected" }).waitFor();
+	await signedIn(pi);
+}
+
+/** Opens the person's one Pi from the list; its page's frame. */
+export async function openPi({ page }: Person, server: TestServer) {
+	await page.goto(server.shell);
+	await page.getByText("Online").waitFor();
+	await page.locator("a[href^='/pi/']").click();
+	return piFrame(page);
+}
+
+/** The Pi's page once it is on screen. */
+export async function piFrame(page: Page) {
+	await page.locator("[data-state=shown] iframe").waitFor({ timeout: 60_000 });
+	return page.frameLocator("iframe");
+}

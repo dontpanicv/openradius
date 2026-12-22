@@ -13,13 +13,11 @@ import { Context, Effect, Layer } from "effect";
 import { Changes } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
 import { hashOf, newId, newSecret } from "../../platform/random.ts";
+import { Settings } from "../../platform/settings.ts";
 import type { Client } from "./clients.ts";
 import { accessToken, grant, refreshToken } from "./schema.ts";
 
-const HOUR = 60 * 60_000;
-const DAY = 24 * HOUR;
-
-const ACCESS_MS = HOUR;
+const DAY = 24 * 60 * 60_000;
 
 /** A Pi that was off for this long signs in again. */
 const REFRESH_MS = 180 * DAY;
@@ -69,7 +67,9 @@ type TokensShape = {
 export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/tokens/Tokens") {
 	static readonly layer = Layer.effect(
 		Tokens,
-		Effect.map(Database, (db) => {
+		Effect.gen(function* () {
+			const db = yield* Database;
+			const { accessSeconds } = yield* Settings;
 			const changes = new Changes();
 			const revokeListeners: ((grant: string) => void)[] = [];
 
@@ -80,9 +80,9 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 					.values({ hash: hashOf(refresh), grantId, parent, state: "fresh", createdAt: now })
 					.run();
 				db.insert(accessToken)
-					.values({ hash: hashOf(access), refresh: hashOf(refresh), expiresAt: now + ACCESS_MS })
+					.values({ hash: hashOf(access), refresh: hashOf(refresh), expiresAt: now + accessSeconds * 1000 })
 					.run();
-				return { access, refresh, expiresIn: ACCESS_MS / 1000, scope };
+				return { access, refresh, expiresIn: accessSeconds, scope };
 			};
 
 			/** The client holds `token`: other answers given in its place are void. */

@@ -28,13 +28,13 @@ export default {
 			comment: "src/platform is what every domain stands on: it imports none of them.",
 			severity: "error",
 			from: { path: "^src/platform/" },
-			to: { path: "^src/(domains|shell|main|front-door)" },
+			to: { path: "^src/(domains|shell|app|main|front-door)" },
 		},
 		{
 			name: "domains-know-no-app",
 			severity: "error",
 			from: { path: "^src/domains/" },
-			to: { path: "^src/(shell|main|front-door)" },
+			to: { path: "^src/(shell|app|main|front-door)" },
 		},
 		{
 			name: "browser-code-stays-in-the-browser",

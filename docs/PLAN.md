@@ -24,22 +24,66 @@ relying on them.
 - `pi-env` trusts Mozilla's root certificates only, not the system's. A private certificate authority will not work.
 - Pi Roam speaks `pi-server.host.v6` only. `pi-env` speaks `pi-server.host.v5` only. Both are needed.
 - A control message of 16 KiB or more ends the host's socket, so one bad message can drop a whole Pi.
+- A removed Pi keeps saying it is signed in until its access token runs out (an hour), though it is refused at once.
+- With "Add Radius models" and "Add Radius tools" on, a Pi works normally here: its Radius provider says "No models
+  available", and `/mcp` answers 404. Turning both off is tidier.
+- WebKit takes no two `*.localhost` names for the same site, so Safari can't show a Pi on localhost names.
 - Radius's server source was not found in public. The clients, their tests and their docs are the specification.
 
-## Starting design
+## Design
 
 Change it when there is a good reason, and write the reason here.
 
-- **One Node process.** Relay state in memory; accounts, grants, servers and access sets in SQLite (`node:sqlite`).
-  Secrets are stored as hashes wherever only a comparison is needed.
+- **One Node process**, run as TypeScript. Relay state is in memory; accounts, tokens, servers and views are in SQLite.
+  Secrets are stored as hashes wherever only a comparison is needed (Better Auth keeps its session tokens as they are).
 - **Behind a TLS proxy** such as Caddy. The server listens on loopback by default.
-- **Three kinds of host name:**
+- **Three kinds of host name**, told apart in `src/front-door.ts`:
   - gateway (`radius.example.com`): API, OAuth, relay sockets
-  - shell (`app.example.com`): sign-in, device list, a Pi's page, join links. Must work well on a phone.
+  - shell (`app.example.com`): sign-in, list, a Pi's page. Must work well on a phone.
   - tunnel (`*.tun.example.com`): one origin per Pi, plus forwards `fwd--<label>--<id>` (owner) and
-    `pub--<label>--<id>` (public). A label is at most 63 characters, so one wildcard certificate covers all.
-- **Sign-in for people:** passkeys, with a one-time setup link printed on the server for the first owner. No email.
+    `pub--<label>--<id>` (public). A label is 32 random hex digits, so one wildcard certificate covers all.
+- **Shell and tunnel share a registrable domain** (`example.com`). The shell frames a Pi's page, and Safari gives a frame
+  of another site no cookies. The price: tunnel pages are same-site with the shell, so `SameSite` protects nothing
+  between them. Instead every cookie is `__Host-`, the shell takes calls from its own origin only, and the relay refuses
+  requests one tunnel origin sends to another.
+- **Sign-in for people:** passkeys, with a one-time link for the first owner and for new devices. No email, no password.
 - **One organization**, one owner, and members the owner adds.
+
+### Stack
+
+The owner chose it: existing libraries where they fit, the same web stack as Pi Roam.
+
+| Part | With |
+|---|---|
+| Services, API routes, validation | Effect 4 |
+| Tables, queries, migrations | Drizzle on Node's own SQLite |
+| People: sessions, passkeys | Better Auth |
+| The web app's API, live | Chord, as Pi Roam |
+| The web app | React, Elanor, CSS modules, esbuild, as Pi Roam |
+
+Where a library was not used:
+
+- **Tokens of Pis and machines** are issued by `src/domains/tokens`, not by Better Auth's OAuth provider. All of a person's
+  Pis are one OAuth client, and that provider answers a replayed refresh token by deleting all tokens of the client and
+  person: one Pi restored from a backup would sign out every other. Here a replay ends its own sign-in only.
+- **The relayed bytes** (`src/domains/relay/*-channel.ts`, `host-link.ts`) are plain callbacks, not effects: every byte of
+  every page passes there.
+
+### Code
+
+A modular monolith in vertical slices. `src/domains/<name>/` holds all of one domain: tables, service, routes, Chord
+objects and pages. Others use it only through `index.ts` (server), `web.ts` (pages), `contract.ts` (objects, both sides)
+and `schema.ts` (foreign keys). `src/platform` is shared and knows no domain. The linter enforces this
+(`.dependency-cruiser.js`).
+
+| Domain | Is |
+|---|---|
+| `accounts` | people, their sessions, passkeys and one-time links |
+| `tokens` | sign-ins of Pis and machines |
+| `roster` | the API's routes about people |
+| `directory` | Pis and machines, whom they let in, who is online |
+| `relay` | connected hosts and their channels |
+| `viewing` | grants, view cookies, tunnel origins, a Pi's page in the shell |
 
 ## Security requirements
 
@@ -58,7 +102,7 @@ Change it when there is a good reason, and write the reason here.
 
 ## Milestones
 
-Each ends with an automated test against the real client, updated docs and a pushed commit.
+Each ends with an automated test against the real client, updated docs and a pushed commit. **Done: 0 and 1.**
 
 0. **Foundation.** Project setup, checks in CI, configuration. A test harness that starts a real Pi in a throwaway home
    against this server on loopback.

@@ -3,16 +3,17 @@
 A self-hosted roaming server for [Pi Roam](https://pi.dev/roam): reach your own Pis, machines and dev servers from your
 other devices, through a relay you run yourself.
 
-> **Status: early development. Nothing works yet.** See [docs/PLAN.md](docs/PLAN.md).
+> **Status: early development.** Opening a Pi in a browser works. The rest of the list below is still to come, and there
+> is no setup guide yet. See [docs/PLAN.md](docs/PLAN.md).
 
 OpenRadius is an independent, unofficial project. It is not affiliated with or endorsed by Earendil Inc., which makes
 Pi, Pi Roam and Radius. It implements the parts of Radius's protocol that the open-source Pi clients speak.
 
 ## What it will do
 
-- **Sign-in** for Pis, machines and people
-- **Directory** of your Pis and machines, with their online status
-- **Relay** so a Pi opens in a browser, on a phone and in the Pi Roam desktop app
+- **Sign-in** for Pis, machines and people *(works for Pis and the owner)*
+- **Directory** of your Pis and machines, with their online status *(works for Pis)*
+- **Relay** so a Pi opens in a browser, on a phone and in the Pi Roam desktop app *(works in browsers)*
 - **Machines** added with one command, without SSH access
 - **Dev server links**, private or public
 - **Invites** for people with or without an account
@@ -20,6 +21,18 @@ Pi, Pi Roam and Radius. It implements the parts of Radius's protocol that the op
 Later, maybe: MCP tools, web search, artifacts and backup ([roadmap](docs/ROADMAP.md)).
 
 Not planned: models and inference, billing.
+
+## Try it on your computer
+
+With Node 26.15.1 or later and Chrome:
+
+```sh
+npm ci
+npm run try
+```
+
+It starts the server and a throwaway Pi, and prints what to open. Everything is in temporary folders and goes when you
+press Ctrl+C. A Pi that already runs on the computer is not touched.
 
 ## Good to know
 

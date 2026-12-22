@@ -108,7 +108,11 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 			});
 			yield* Effect.addFinalizer(() =>
 				Effect.sync(() => {
-					for (const link of links.values()) link.close(1001, "Server stopping");
+					for (const link of [...links.values()]) {
+						// Now, not once its socket closed: the database is closed by then.
+						gone(link);
+						link.close(1001, "Server stopping");
+					}
 				}),
 			);
 

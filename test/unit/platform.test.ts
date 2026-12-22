@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { isLoopbackRedirect } from "../../src/domains/tokens/clients.ts";
+import { AttemptLimit, ExpiringMap } from "../../src/platform/limits.ts";
+import { newUserCode, normalUserCode } from "../../src/platform/random.ts";
+import { safeRoute } from "../../src/platform/route.ts";
+import { readSettings } from "../../src/platform/settings.ts";
+
+const GOOD = {
+	OPENRADIUS_GATEWAY: "https://radius.example.com",
+	OPENRADIUS_SHELL: "https://app.example.com/",
+	OPENRADIUS_TUNNEL: "https://*.tun.example.com",
+};
+
+describe("the settings", () => {
+	it("are read", () => {
+		expect(readSettings(GOOD)).toMatchObject({
+			shell: "https://app.example.com",
+			tunnel: { scheme: "https:", suffix: "tun.example.com" },
+			listen: { host: "127.0.0.1", port: 8787 },
+			secure: true,
+		});
+	});
+
+	it.each([
+		["a missing address", { OPENRADIUS_SHELL: undefined }],
+		["http away from this computer", { OPENRADIUS_GATEWAY: "http://radius.example.com" }],
+		["a path", { OPENRADIUS_SHELL: "https://app.example.com/a" }],
+		["a shell among the tunnels", { OPENRADIUS_SHELL: "https://app.tun.example.com" }],
+		["one host for two", { OPENRADIUS_SHELL: GOOD.OPENRADIUS_GATEWAY }],
+		["no wildcard", { OPENRADIUS_TUNNEL: "https://tun.example.com" }],
+		["a wrong port", { OPENRADIUS_LISTEN: "127.0.0.1:99999" }],
+	])("refuse %s", (_what, wrong) => {
+		expect(() => readSettings({ ...GOOD, ...wrong })).toThrow();
+	});
+});
+
+describe("a route", () => {
+	it.each(["/", "/w/a?b=c", "/w/%C3%A9#x"])("may be %s", (route) => expect(safeRoute(route)).toBe(route));
+	it.each(["", "w", "//evil.example", "/\\evil.example", "/a/../b", "https://evil.example/", "/a\nb"])(
+		"may not be %j",
+		(route) => expect(safeRoute(route)).toBeUndefined(),
+	);
+});
+
+describe("a sign-in's redirect", () => {
+	it.each(["http://127.0.0.1:1456/oauth/callback", "http://localhost:9000/x/pi.auth/callback", "http://[::1]:1/"])(
+		"may go to %s",
+		(uri) => expect(isLoopbackRedirect(uri)).toBe(true),
+	);
+	it.each([
+		"https://127.0.0.1:1456/",
+		"http://127.0.0.1/",
+		"http://127.0.0.1.evil.example:80/",
+		"http://localhost@evil.example:80/",
+		"javascript:alert(1)",
+	])("may not go to %s", (uri) => expect(isLoopbackRedirect(uri)).toBe(false));
+});
+
+describe("limits", () => {
+	it("stop too many attempts of one key", () => {
+		const limit = new AttemptLimit(2, 60_000);
+		expect([limit.take("a"), limit.take("a"), limit.take("b")]).toEqual([0, 0, 0]);
+		expect(limit.take("a")).toBeGreaterThan(0);
+	});
+
+	it("keep a map from growing", () => {
+		const map = new ExpiringMap<number>(60_000, 3);
+		for (let at = 0; at < 10; at++) map.set(String(at), at);
+		expect([map.get("6"), map.get("7"), map.get("9")]).toEqual([undefined, 7, 9]);
+		expect([map.take("9"), map.take("9")]).toEqual([9, undefined]);
+	});
+});
+
+it("a typed code is read however it is typed", () => {
+	const code = newUserCode();
+	expect(normalUserCode(` ${code.toLowerCase().replace("-", " ")} `)).toBe(code);
+	expect(normalUserCode("AAAA-AAAA")).toBeUndefined();
+});

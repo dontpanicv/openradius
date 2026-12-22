@@ -14,6 +14,8 @@ type SettingsShape = {
 	readonly dataDir: string;
 	/** Whether browsers reach the server over https, so its cookies are `Secure` and `__Host-`. */
 	readonly secure: boolean;
+	/** How long an access token lasts. */
+	readonly accessSeconds: number;
 };
 
 export class Settings extends Context.Service<Settings, SettingsShape>()("openradius/platform/Settings") {
@@ -52,6 +54,8 @@ export function readSettings(env: Environment): SettingsShape {
 		listen: listen(env.OPENRADIUS_LISTEN || "127.0.0.1:8787"),
 		dataDir: resolve(env.OPENRADIUS_DATA || "./data"),
 		secure: tunnel.scheme === "https:",
+		// For the tests, which can't wait an hour for a refresh.
+		accessSeconds: Number(env.OPENRADIUS_TEST_ACCESS_SECONDS || 60 * 60),
 	};
 }
 

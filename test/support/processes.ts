@@ -33,7 +33,7 @@ export async function eventually<T>(what: string, read: () => Promise<T | undefi
 		} catch (error) {
 			last = error;
 		}
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
 	throw new Error(`timed out: ${what}`, { cause: last });
 }
@@ -94,9 +94,18 @@ export type TestServer = {
 	readonly link: () => Promise<string>;
 };
 
+/** Whether something listens on `port`. */
+function reaches(port: number): Promise<boolean> {
+	return new Promise((resolve) => {
+		const socket = connect(port, "127.0.0.1", () => resolve(true));
+		socket.on("error", () => resolve(false));
+		socket.on("connect", () => socket.destroy());
+	});
+}
+
 /** Starts this server on loopback names, its data in a folder of its own. */
-export async function startServer(cleanup: Cleanup): Promise<TestServer> {
-	const port = await freePort();
+export async function startServer(cleanup: Cleanup, more: NodeJS.ProcessEnv = {}, port?: number): Promise<TestServer> {
+	port ??= await freePort();
 	const env = {
 		...process.env,
 		OPENRADIUS_GATEWAY: `http://127.0.0.1:${port}`,
@@ -104,12 +113,13 @@ export async function startServer(cleanup: Cleanup): Promise<TestServer> {
 		OPENRADIUS_TUNNEL: `http://*.tun.radius.localhost:${port}`,
 		OPENRADIUS_LISTEN: `127.0.0.1:${port}`,
 		OPENRADIUS_DATA: join(temporary(cleanup), "data"),
+		...more,
 	};
 	const program = new Program(() => spawn(process.execPath, ["src/main.ts", "serve"], { env }));
 	cleanup.add(() => program.stop());
 	const start = async () => {
 		program.start();
-		await eventually("the server listens", async () => (await fetch(`${env.OPENRADIUS_GATEWAY}/healthz`)).ok);
+		await eventually("the server listens", async () => reaches(port));
 	};
 	await start();
 	return {
@@ -136,15 +146,25 @@ export type TestPi = {
 
 const PI_ROAM = "node_modules/@earendil-works/pi-roam/dist/pi-roam.js";
 
-/** Starts a real Pi that knows only `server`, in a home of its own. */
-export async function startPi(cleanup: Cleanup, server: TestServer): Promise<TestPi> {
+export type PiOptions = {
+	/** Its `models.json`. */
+	readonly models?: object;
+	/** Environment variables of its own. */
+	readonly env?: NodeJS.ProcessEnv;
+	/** Whether it has Radius's models and tools on too, as a new Pi does. */
+	readonly asNew?: true;
+};
+
+/** Starts a real Pi that knows only `server`, in a home of its own, with remote access on. */
+export async function startPi(cleanup: Cleanup, server: TestServer, options: PiOptions = {}): Promise<TestPi> {
 	const home = temporary(cleanup);
 	const port = await freePort();
 	const folder = join(home, "pi");
 	mkdirSync(folder, { recursive: true, mode: 0o700 });
-	// What an owner turns on under Global → Radius. This server has no models or tools to add.
-	const account = { value: { remote: true, models: false, tools: false } };
+	const off = options.asNew === true ? {} : { models: false, tools: false };
+	const account = { value: { remote: true, ...off } };
 	writeFileSync(join(folder, "pi.json"), JSON.stringify({ kinds: { "pi.radius.account": account } }));
+	if (options.models !== undefined) writeFileSync(join(folder, "models.json"), JSON.stringify(options.models));
 	const env: NodeJS.ProcessEnv = {
 		// Nothing of the developer's own Pi: not its home, not its settings.
 		PATH: process.env.PATH,
@@ -154,6 +174,7 @@ export async function startPi(cleanup: Cleanup, server: TestServer): Promise<Tes
 		TMPDIR: home,
 		PI_ROAM_RADIUS_GATEWAY: server.gateway,
 		PI_ROAM_RADIUS_SHELL: server.shell,
+		...options.env,
 	};
 	const program = new Program(() =>
 		spawn(process.execPath, [PI_ROAM, "--dir", folder, "--port", String(port), "server"], { env }),
