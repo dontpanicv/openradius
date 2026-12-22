@@ -1,7 +1,9 @@
-import { request as httpRequest } from "node:http";
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { request as httpRequest, type IncomingMessage } from "node:http";
+import { describe, expect, it, vi } from "vitest";
 import { Accounts } from "../../src/domains/accounts/index.ts";
 import { isLoopbackRedirect } from "../../src/domains/tokens/clients.ts";
+import { SlowBodies } from "../../src/front-door.ts";
 import { Changes } from "../../src/platform/changes.ts";
 import { AttemptLimit, ExpiringMap } from "../../src/platform/limits.ts";
 import { newUserCode, normalUserCode } from "../../src/platform/random.ts";
@@ -136,5 +138,33 @@ describe("a sign-in link", () => {
 		const [one, two] = [accounts.memberLink(), accounts.memberLink()];
 		expect(await Promise.all([old, now, one, two].map(works))).toEqual([false, true, true, true]);
 		await app.stop();
+	});
+});
+
+describe("a request's body that stops coming", () => {
+	it("ends its request after a minute, and one that goes on does not", () => {
+		vi.useFakeTimers();
+		const slow = new SlowBodies();
+		const request = () => {
+			const one = Object.assign(new EventEmitter(), {
+				headers: { "content-length": "1000000" },
+				socket: { bytesRead: 100 },
+				complete: false,
+				destroy: vi.fn(),
+			});
+			slow.watch(one as unknown as IncomingMessage);
+			return one;
+		};
+		const [stuck, going, done] = [request(), request(), request()];
+		done.complete = true;
+		slow.sweep();
+		expect(stuck.destroy).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(61_000);
+		going.socket.bytesRead += 10_000;
+		slow.sweep();
+		expect(stuck.destroy).toHaveBeenCalled();
+		expect(going.destroy).not.toHaveBeenCalled();
+		expect(done.destroy).not.toHaveBeenCalled();
+		vi.useRealTimers();
 	});
 });

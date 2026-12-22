@@ -4,7 +4,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { NodeHttpServer } from "@effect/platform-node";
-import { Data, Effect, Layer } from "effect";
+import { Data, Effect, Layer, Schedule } from "effect";
 import { HttpRouter } from "effect/http";
 import { ADDRESS_HEADER } from "./domains/accounts/index.ts";
 import { ArtifactPages } from "./domains/artifacts/index.ts";
@@ -20,6 +20,38 @@ import { refuseUpgrade } from "./platform/upgrades.ts";
 import { ShellApi } from "./shell/api.ts";
 import { Site } from "./shell/site.ts";
 import { toolRoutes } from "./tools.ts";
+
+/** The most connections at once: a household's devices have a few hundred. */
+const CONNECTIONS_MAX = 10_000;
+
+/** How much of a request's body has to come in a minute, for the request to go on. */
+const BODY_PER_MINUTE = 4096;
+const MINUTE = 60_000;
+
+/**
+ * Ends requests whose bodies stopped coming. Not by a time for the whole: a Pi's backup takes as long as it takes. The
+ * tunnel's are not watched here: the relay has limits of its own for them.
+ */
+export class SlowBodies {
+	readonly #read = new Map<IncomingMessage, { readonly bytes: number; readonly at: number }>();
+
+	readonly watch = (request: IncomingMessage): void => {
+		if (request.headers["content-length"] === undefined && request.headers["transfer-encoding"] === undefined) return;
+		this.#read.set(request, { bytes: request.socket.bytesRead, at: Date.now() });
+		request.once("close", () => this.#read.delete(request));
+	};
+
+	readonly sweep = (): void => {
+		const now = Date.now();
+		for (const [request, before] of this.#read) {
+			const bytes = request.socket.bytesRead;
+			if (request.complete) this.#read.delete(request);
+			else if (now - before.at < MINUTE) continue;
+			else if (bytes - before.bytes < BODY_PER_MINUTE) request.destroy();
+			else this.#read.set(request, { bytes, at: now });
+		}
+	};
+}
 
 export class ListenError extends Data.TaggedError("ListenError")<{ readonly message: string }> {}
 
@@ -64,14 +96,18 @@ export const frontDoor = Effect.gen(function* () {
 		// Longer than a proxy keeps an idle connection, so the proxy closes it first.
 		keepAliveTimeout: 150_000,
 		headersTimeout: 60_000,
-		// An upload through the relay takes as long as it takes; its progress is the relay's to follow.
+		// An upload through the relay takes as long as it takes; its progress is the relay's to follow, others' `slow`'s.
 		requestTimeout: 0,
 	});
+	server.maxConnections = CONNECTIONS_MAX;
+	const slow = new SlowBodies();
+	yield* Effect.sync(slow.sweep).pipe(Effect.repeat(Schedule.spaced("10 seconds")), Effect.forkScoped);
 	server.on("request", (request, response) => {
 		response.on("error", () => response.destroy());
 		const host = request.headers.host ?? "";
 		request.headers[ADDRESS_HEADER] = clientAddress(request);
 		const artifact = artifacts.artifactAt(host);
+		if (!tunnel.serves(host)) slow.watch(request);
 		if (artifact !== undefined) artifacts.request(request, response, artifact);
 		else if (tunnel.serves(host)) tunnel.request(request, response);
 		else if (host === shellHost && request.url?.startsWith("/api/join/")) joinHandler(request, response);

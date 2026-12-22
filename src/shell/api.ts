@@ -4,8 +4,8 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { createHost, webSocketLink } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { Context, Effect, Layer } from "effect";
-import { WebSocketServer } from "ws";
+import { Context, Effect, Layer, Schedule } from "effect";
+import { type WebSocket, WebSocketServer } from "ws";
 import { Accounts, accountsFacet } from "../domains/accounts/index.ts";
 import { artifactsFacet } from "../domains/artifacts/index.ts";
 import { backupsFacet } from "../domains/backups/index.ts";
@@ -53,6 +53,13 @@ export class ShellApi extends Context.Service<
 				(made) => Effect.promise(() => made.close(BACKGROUND_CONTEXT)),
 			);
 			accounts.onSessionEnd((session) => host.revoke(session, BACKGROUND_CONTEXT));
+			// A session that runs out says nothing: each open page's is looked at now and then.
+			const live = new Map<WebSocket, string>();
+			yield* Effect.sync(() => {
+				for (const session of new Set(live.values())) {
+					if (!accounts.sessionStands(session)) host.revoke(session, BACKGROUND_CONTEXT);
+				}
+			}).pipe(Effect.repeat(Schedule.spaced("1 minute")), Effect.forkScoped);
 			const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: MESSAGE_MAX });
 
 			return ShellApi.of({
@@ -66,11 +73,18 @@ export class ShellApi extends Context.Service<
 						if (signedIn === undefined) return refuseUpgrade(socket, 401, "not_signed_in");
 						const { person, session } = signedIn;
 						sockets.handleUpgrade(request, socket, head, (open) => {
+							open.once("close", () => live.delete(open));
+							live.set(open, session);
 							const principal: Caller = { kind: "person", id: person.id, session };
 							host.accept(webSocketLink(open), { principal, admittedOrigin: shell }, BACKGROUND_CONTEXT);
 						});
 					});
-					run(accept);
+					run(
+						Effect.catchCause(accept, (cause) => {
+							socket.destroy();
+							return Effect.logWarning("A web app could not be connected", cause);
+						}),
+					);
 				},
 			});
 		}),

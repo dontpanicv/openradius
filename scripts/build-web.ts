@@ -23,7 +23,6 @@ const { metafile } = await build({
 	target: ["chrome125", "firefox126", "safari17.5"],
 	jsx: "automatic",
 	minify: true,
-	sourcemap: "linked",
 	metafile: true,
 	define: { "process.env.NODE_ENV": '"production"' },
 	loader: { ".woff2": "file" },

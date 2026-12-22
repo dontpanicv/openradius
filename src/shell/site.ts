@@ -37,7 +37,10 @@ export class Site extends Context.Service<
 			const { files, html } = yield* Effect.try({
 				try: () => {
 					const names = readdirSync(BUILT, { recursive: true, withFileTypes: true });
-					const paths = names.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+					// Only what a page is made of, whatever else lands there.
+					const paths = names
+						.filter((entry) => entry.isFile() && extname(entry.name) in TYPES)
+						.map((entry) => join(entry.parentPath, entry.name));
 					return {
 						files: new Map(paths.map((path) => [path.slice(BUILT.length), readFileSync(path)])),
 						html: readFileSync(join(BUILT, "index.html")),
