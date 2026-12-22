@@ -36,8 +36,9 @@ export const rosterTools = McpServer.registerToolkit(toolkit).pipe(
 	Layer.provide(
 		toolkit.toLayer(
 			Effect.map(Accounts, ({ person, people }) => ({
-				// A removed person's bearers end with them, so there is one.
-				context_read: () => Effect.map(Caller, (caller) => member(person(caller.person)!)),
+				// Someone removed while they ask is nobody any more.
+				context_read: () =>
+					Effect.map(Caller, ({ person: id }) => member(person(id) ?? { id, name: "", owner: false })),
 				members_list: () => Effect.succeed({ members: people().map(member) }),
 			})),
 		),

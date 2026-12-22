@@ -110,7 +110,7 @@ device of the Pi, not its server id, and is kept with each upload. Errors are `{
 
 | Route | |
 |---|---|
-| `GET ?cursor=&limit=` | All sessions, always as one page |
+| `GET ?cursor=&limit=` | The sessions, at most 100 a page; `cursor` is 0 after the last |
 | `GET /{session}`, `DELETE` | Its uploads (404: none); forgets it |
 | `PUT /{session}/batches/{after}?to=[&archive=1]` | 201, or 409 `slot_taken` (`to`, `device`) or `not_head` (`head`) |
 | `GET /{session}/batches/{after}`, `/snapshots/{to}` | What was uploaded, gzip |

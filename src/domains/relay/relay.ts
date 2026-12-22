@@ -6,7 +6,7 @@ import { Context, Effect, Layer } from "effect";
 import { WebSocketServer } from "ws";
 import { AttemptLimit } from "../../platform/limits.ts";
 import { Settings } from "../../platform/settings.ts";
-import { refuseUpgrade } from "../../platform/upgrades.ts";
+import { isWebSocket, refuseUpgrade } from "../../platform/upgrades.ts";
 import { Accounts } from "../accounts/index.ts";
 import { Directory, type ServerRow, serverName } from "../directory/index.ts";
 import { type Bearer, bearerIn, Tokens } from "../tokens/index.ts";
@@ -145,6 +145,7 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 			return Relay.of({
 				link: (server) => links.get(server),
 				upgrade: (request, socket, head) => {
+					if (!isWebSocket(request)) return refuseUpgrade(socket, 400, "invalid_request");
 					socket.on("error", () => socket.destroy());
 					const url = new URL(request.url ?? "/", "http://gateway");
 					const [, server, connection] = CHANNEL_PATH.exec(url.pathname) ?? [];

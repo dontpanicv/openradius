@@ -6,6 +6,7 @@ import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Accounts } from "../../src/domains/accounts/index.ts";
+import { Backups } from "../../src/domains/backups/index.ts";
 import { type App, connected, startApp } from "../support/app.ts";
 import { bodyOf, type RawRequest, send } from "../support/http.ts";
 import { eventually } from "../support/processes.ts";
@@ -39,6 +40,23 @@ function pi(person: string, device: string = randomUUID()) {
 	const put = (session: string, after: number, to: number, body: Buffer | string = "x", more = "") =>
 		call(`/${session}/batches/${after}?to=${to}${more}`, { method: "PUT", body: Buffer.from(body) });
 	return { device, call, put };
+}
+
+/** Starts an upload of `person`'s, and drops it after `bytes`. */
+function cut(person: string, device: string, bytes: number): Promise<void> {
+	const authorization = `Bearer ${app.tokens(person).access}`;
+	return new Promise((resolve) => {
+		const request = httpRequest({
+			host: "127.0.0.1",
+			port: app.port,
+			method: "PUT",
+			path: `/v1/servers/${device}/sync/sessions/cut/batches/0?to=3`,
+			headers: { host: new URL(app.gateway).host, authorization, "pi-sync-protocol": "1" },
+		});
+		request.on("error", () => {});
+		request.on("close", () => resolve());
+		request.write(Buffer.alloc(bytes), () => setTimeout(() => request.destroy(), 20));
+	});
 }
 
 describe("a session's backup", () => {
@@ -130,21 +148,49 @@ describe("a session's backup", () => {
 
 	it("keeps nothing of an upload that was cut", async () => {
 		const mine = pi(ann);
-		const token = app.tokens(ann).access;
-		await new Promise<void>((resolve) => {
-			const request = httpRequest({
-				host: "127.0.0.1",
-				port: app.port,
-				method: "PUT",
-				path: `/v1/servers/${mine.device}/sync/sessions/cut/batches/0?to=3`,
-				headers: { host: new URL(app.gateway).host, authorization: `Bearer ${token}`, "pi-sync-protocol": "1" },
-			});
-			request.on("error", () => resolve());
-			request.write("half of it", () => setTimeout(() => request.destroy(), 100));
-		});
+		await cut(ann, mine.device, 10);
 		// The next one is not held up by it.
 		expect((await mine.put("cut", 0, 3, "whole")).status).toBe(201);
 		expect(String((await mine.call("/cut/batches/0")).body)).toBe("whole");
+	});
+
+	it("is counted once stored, and not what was cut or replaced", async () => {
+		const erin = app.person("erin");
+		const mine = pi(erin);
+		const counted = async () => (await app.get(Backups).summary(erin)).bytes;
+		await mine.put("s", 0, 1);
+		const describe = (title: string) =>
+			mine.call("/s/meta", { method: "PUT", body: Buffer.from(JSON.stringify({ title })) });
+		await describe("a");
+		const before = await counted();
+		for (let more = 0; more < 20; more++) {
+			expect((await describe(`title ${more}`)).status).toBe(204);
+			await cut(erin, mine.device, 100_000);
+			expect((await mine.put("s", 0, 1, "again")).status).toBe(409);
+		}
+		await eventually("only what is there counts", async () => (await counted()) === before);
+		expect((await mine.put("s", 1, 2, Buffer.alloc(900_000))).status).toBe(201);
+		const summary = await app.get(Backups).summary(erin);
+		expect(summary.sessions).toBe(1);
+		// The same as counted anew from the files, but for the store's own few.
+		await mine.call("/none", { method: "DELETE" });
+		expect(Math.abs((await counted()) - summary.bytes)).toBeLessThan(20_000);
+	});
+
+	it("is listed a page at a time", async () => {
+		const fay = pi(app.person("fay"));
+		const names = Array.from({ length: 7 }, (_, at) => `s${at}`);
+		for (const name of names) await fay.put(name, 0, 1);
+		type Listed = { sessions: { id: string }[]; cursor: number; more: boolean };
+		const found: string[] = [];
+		let page: Listed | undefined;
+		while (page === undefined || page.more) {
+			page = (await fay.call(`?cursor=${page?.cursor ?? 0}&limit=3`)).json() as Listed;
+			expect(page.sessions.length).toBeLessThanOrEqual(3);
+			found.push(...page.sessions.map(({ id }) => id));
+		}
+		expect(found).toEqual(names);
+		expect(page.cursor).toBe(0);
 	});
 
 	it("goes with its person's account", async () => {

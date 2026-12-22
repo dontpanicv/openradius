@@ -5,7 +5,7 @@ import type { SyncBody } from "@earendil-works/chord/sync";
 import { SYNC_PROTOCOL } from "@earendil-works/chord/sync";
 import { Data, Effect, Layer, Option, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { json, noContent, type Refusal } from "../../platform/api.ts";
+import { json, noContent, type Refusal, textBody } from "../../platform/api.ts";
 import { Directory } from "../directory/index.ts";
 import { authenticated } from "../tokens/index.ts";
 import { Backups, UploadError } from "./backups.ts";
@@ -33,7 +33,10 @@ const Path = Schema.Struct({
 });
 
 /** The largest description of a session. */
-const META_MAX = 256 * 1024;
+const META_MAX = 64 * 1024;
+
+/** The most sessions in one page of the list. */
+const PAGE_MAX = 100;
 
 const Meta = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 
@@ -84,13 +87,16 @@ export const backupRoutes = Layer.unwrap(
 		});
 
 		const sessions = Effect.gen(function* () {
-			const { remote } = yield* asked;
-			const listed = yield* work(() => remote.sessions(undefined, context));
-			// All of them each time: a directory keeps no order of changes.
+			const { person, query } = yield* asked;
+			const from = Schema.decodeUnknownOption(Sequence)(query.get("cursor") ?? "0");
+			const count = Schema.decodeUnknownOption(Sequence)(query.get("limit") ?? String(PAGE_MAX));
+			if (Option.isNone(from) || Option.isNone(count) || count.value === 0) return yield* INVALID;
+			const page = yield* work(() => backups.page(person, from.value, Math.min(count.value, PAGE_MAX)));
 			return json({
-				sessions: listed.sessions.map((session) => ({ ...session, meta: session.meta ?? null })),
-				cursor: 0,
-				more: false,
+				sessions: page.sessions.map((session) => ({ ...session, meta: session.meta ?? null })),
+				// After the last page the next list starts over: a folder keeps no order of changes.
+				cursor: page.next ?? 0,
+				more: page.next !== undefined,
 			});
 		});
 
@@ -101,17 +107,14 @@ export const backupRoutes = Layer.unwrap(
 		});
 
 		const upload = Effect.gen(function* () {
-			const { person, server, session, at, remote, query } = yield* asked;
+			const { person, server, session, at, query } = yield* asked;
 			const to = Schema.decodeUnknownOption(Sequence)(query.get("to"));
 			if (Option.isNone(to) || to.value <= at) return yield* INVALID;
 			const body: SyncBody = Stream.toAsyncIterable((yield* HttpServerRequest.HttpServerRequest).stream);
-			const archive = query.get("archive") === "1";
-			const result = yield* work(() =>
-				remote.putBatch(session, at, to.value, server, backups.admitted(person, body), context, { archive }),
-			);
+			const batch = { session, after: at, to: to.value, device: server, archive: query.get("archive") === "1" };
+			const result = yield* work(() => backups.put(person, batch, body));
 			switch (result.type) {
 				case "created":
-					backups.changes.tell();
 					return json({ created: true }, 201);
 				case "exists":
 					return yield* new Failure({
@@ -144,18 +147,10 @@ export const backupRoutes = Layer.unwrap(
 		});
 
 		const writeMeta = Effect.gen(function* () {
-			const { person, remote, session } = yield* asked;
-			const request = yield* HttpServerRequest.HttpServerRequest;
-			if (Number(request.headers["content-length"] ?? META_MAX + 1) > META_MAX) return yield* INVALID;
-			const text = yield* Effect.mapError(request.text, () => INVALID);
-			const meta = Schema.decodeOption(Meta)(text);
+			const { person, session } = yield* asked;
+			const meta = Schema.decodeOption(Meta)(yield* textBody(META_MAX));
 			if (Option.isNone(meta)) return yield* INVALID;
-			// Counted with the rest: descriptions alone could fill a disk.
-			yield* work(async () => {
-				for await (const _ of backups.admitted(person, once(text))) {
-				}
-			});
-			yield* work(() => remote.putMeta(session, meta.value, context));
+			yield* work(() => backups.describe(person, session, meta.value));
 			return noContent;
 		});
 
@@ -178,10 +173,6 @@ export const backupRoutes = Layer.unwrap(
 		);
 	}),
 );
-
-async function* once(text: string): SyncBody {
-	yield Buffer.from(text);
-}
 
 const failed = (status: number, code: string, details: Readonly<Record<string, unknown>> = {}) =>
 	json({ error: { message: code, code, details } }, status);

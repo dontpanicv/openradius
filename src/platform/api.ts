@@ -39,34 +39,35 @@ const BODY_MAX = 1024 * 1024;
 /** How long a request's body may take to come. */
 const BODY_TIME = "30 seconds";
 
-/** The request's body as text: refused as soon as it is too long, however it is sent, and when it doesn't come. */
-const readBody = Effect.gen(function* () {
-	const request = yield* HttpServerRequest.HttpServerRequest;
-	const [chunks, tooLarge]: [Uint8Array[], Refusal] = [[], new Refusal({ status: 413, error: "body_too_large" })];
-	let size = 0;
-	yield* request.stream.pipe(
-		Stream.mapError(() => new Refusal({ status: 400, error: "invalid_request" })),
-		Stream.runForEach((chunk) => {
-			size += chunk.byteLength;
-			if (size > BODY_MAX) return Effect.fail(tooLarge);
-			chunks.push(chunk);
-			return Effect.void;
-		}),
-		Effect.timeoutOrElse({
-			duration: BODY_TIME,
-			orElse: () => Effect.fail(new Refusal({ status: 408, error: "body_timeout" })),
-		}),
-	);
-	return Buffer.concat(chunks).toString("utf8");
-});
+/** The request's body as text, of at most `max` bytes: refused as soon as it is too long, however it is sent, and when it doesn't come. */
+export const textBody = (max: number) =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		const [chunks, tooLarge]: [Uint8Array[], Refusal] = [[], new Refusal({ status: 413, error: "body_too_large" })];
+		let size = 0;
+		yield* request.stream.pipe(
+			Stream.mapError(() => new Refusal({ status: 400, error: "invalid_request" })),
+			Stream.runForEach((chunk) => {
+				size += chunk.byteLength;
+				if (size > max) return Effect.fail(tooLarge);
+				chunks.push(chunk);
+				return Effect.void;
+			}),
+			Effect.timeoutOrElse({
+				duration: BODY_TIME,
+				orElse: () => Effect.fail(new Refusal({ status: 408, error: "body_timeout" })),
+			}),
+		);
+		return Buffer.concat(chunks).toString("utf8");
+	});
 
 /** The request's JSON body, checked against `schema`. */
 export const jsonBody = <A, I>(schema: Schema.Codec<A, I>) =>
-	Effect.flatMap(readBody, (text) => checked(Schema.fromJsonString(schema), text));
+	Effect.flatMap(textBody(BODY_MAX), (text) => checked(Schema.fromJsonString(schema), text));
 
 /** The request's form body, checked against `schema`. */
 export const formBody = <A, I>(schema: Schema.Codec<A, I>) =>
-	Effect.flatMap(readBody, (text) => checked(schema, Object.fromEntries(new URLSearchParams(text))));
+	Effect.flatMap(textBody(BODY_MAX), (text) => checked(schema, Object.fromEntries(new URLSearchParams(text))));
 
 /** `value` (wire input) checked against `schema`; refused without repeating what was sent. */
 export const checked = <A, I>(schema: Schema.Codec<A, I>, value: unknown) =>

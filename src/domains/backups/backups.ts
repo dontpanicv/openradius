@@ -7,7 +7,14 @@
 import { mkdirSync } from "node:fs";
 import { mkdir, readdir, rm, stat, statfs } from "node:fs/promises";
 import { join } from "node:path";
-import { FileSystemSyncRemote, type SyncBody } from "@earendil-works/chord/sync";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import {
+	FileSystemSyncRemote,
+	type JsonObject,
+	type PutBatchResult,
+	type SessionSummary,
+	type SyncBody,
+} from "@earendil-works/chord/sync";
 import { Context, Effect, Layer } from "effect";
 import { Changes } from "../../platform/changes.ts";
 import { Settings } from "../../platform/settings.ts";
@@ -16,6 +23,12 @@ import { nodeFiles } from "./files.ts";
 
 /** What stays free on the disk whatever is uploaded: the server itself needs some. */
 const FREE_MIN = 2 * 1024 ** 3;
+
+/** How much of an upload goes by before the disk is asked again. */
+const CHECK_EVERY = 8 * 1024 * 1024;
+
+/** What a disk gives out at a time. */
+const BLOCK = 4096;
 
 /** An upload that sends nothing for this long is over: others of its session wait for it. */
 const IDLE_MS = 60_000;
@@ -37,17 +50,46 @@ export class UploadError extends Error {
 	}
 }
 
+/** The most sessions one person's store has. */
+const SESSIONS_MAX = 10_000;
+
+/** What one person's store has, kept up as it changes. */
 type Shelf = {
 	readonly remote: FileSystemSyncRemote;
-	/** What its files take, as far as counted. */
+	readonly sessions: Set<string>;
+	/** What its files take on the disk. */
 	bytes: number;
+	/** What uploads under way brought so far: theirs once stored, nobody's when they fail. */
+	coming: number;
+	at: number | undefined;
+	/** Uploads under way. */
+	readonly writing: Set<Promise<unknown>>;
+};
+
+export type Page = {
+	readonly sessions: readonly SessionSummary[];
+	/** Where the next page starts (`undefined`: this is the last). */
+	readonly next: number | undefined;
 };
 
 type BackupsShape = {
-	/** The store of `person`'s sessions. */
-	readonly of: (person: string) => Promise<FileSystemSyncRemote>;
-	/** `body` as it is stored for `person`: counted, and ended by an `UploadError` where it can't go on. */
-	readonly admitted: (person: string, body: SyncBody) => SyncBody;
+	/** The store of `person`'s sessions, to read from. */
+	readonly of: (person: string) => Promise<Pick<FileSystemSyncRemote, "getBatch" | "getSnapshot" | "getMeta" | "list">>;
+	/** `count` sessions of `person`'s from the `from`th on. */
+	readonly page: (person: string, from: number, count: number) => Promise<Page>;
+	/** Stores the batch of `session` from `after` to `to`, which `device` uploads as `body`. */
+	readonly put: (
+		person: string,
+		batch: {
+			readonly session: string;
+			readonly after: number;
+			readonly to: number;
+			readonly device: string;
+			readonly archive: boolean;
+		},
+		body: SyncBody,
+	) => Promise<PutBatchResult>;
+	readonly describe: (person: string, session: string, meta: JsonObject) => Promise<void>;
 	/** Deletes session `session` of `person`'s. */
 	readonly remove: (person: string, session: string) => Promise<void>;
 	readonly removeAll: (person: string) => Promise<void>;
@@ -55,6 +97,8 @@ type BackupsShape = {
 	/** Told when something was uploaded or deleted. */
 	readonly changes: Changes;
 };
+
+const context = BACKGROUND_CONTEXT;
 
 export class Backups extends Context.Service<Backups, BackupsShape>()("openradius/backups/Backups") {
 	static readonly layer = Layer.effect(
@@ -67,89 +111,183 @@ export class Backups extends Context.Service<Backups, BackupsShape>()("openradiu
 			const root = settings.folder ?? join(dataDir, "backups");
 			if (settings.folder === undefined) mkdirSync(root, { recursive: true, mode: 0o700 });
 			const shelves = new Map<string, Promise<Shelf>>();
+			/** People whose accounts were removed: what of theirs is still under way stores nothing. */
+			const gone = new Set<string>();
 
-			const folderOf = (person: string) => {
-				// Whatever asks, nothing outside the root is read, written or deleted.
-				if (!/^[\w-]+$/.test(person)) throw new Error("not a person's id");
-				return join(root, person);
+			/** The folder named `name` in `folder`, and never another: people's and sessions' ids name folders. */
+			const inside = (folder: string, name: string) => {
+				if (!/^[\w-][\w.-]*$/.test(name)) throw new Error("not a name of a folder");
+				return join(folder, name);
+			};
+			const folderOf = (person: string) => inside(root, person);
+
+			const open = async (person: string): Promise<Shelf> => {
+				const folder = folderOf(person);
+				await mkdir(folder, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+					if (error.code !== "EEXIST") throw error;
+				});
+				const sessions = new Set(await namesIn(folder));
+				const remote = new FileSystemSyncRemote(nodeFiles, folder);
+				const counted = { bytes: await sizeOf(folder), at: await lastUpload(folder, sessions) };
+				return { remote, sessions, coming: 0, writing: new Set(), ...counted };
 			};
 			const shelf = (person: string): Promise<Shelf> => {
+				if (gone.has(person)) return Promise.reject(new Error("the account was removed"));
 				const known = shelves.get(person);
 				if (known !== undefined) return known;
-				const made = (async () => {
-					await mkdir(folderOf(person), { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
-						if (error.code !== "EEXIST") throw error;
-					});
-					return {
-						remote: new FileSystemSyncRemote(nodeFiles, folderOf(person)),
-						bytes: await sizeOf(folderOf(person)),
-					};
-				})();
+				const made = open(person);
 				shelves.set(person, made);
 				// Tried again the next time.
 				made.catch(() => shelves.delete(person));
 				return made;
 			};
 
-			const remove = async (person: string, path: string) => {
-				await rm(path, { recursive: true, force: true });
-				const kept = await shelves.get(person)?.catch(() => undefined);
-				if (kept !== undefined) kept.bytes = await sizeOf(folderOf(person));
+			/**
+			 * Runs `write`, which stores `bodies` it is given through `admit` in `session`. They are counted as they come, so
+			 * that uploads at the same time share the room, and stay counted only when `write` says they were stored.
+			 */
+			const storing = async <T>(
+				person: string,
+				session: string,
+				write: (shelf: Shelf, admit: (body: SyncBody) => SyncBody, taken: () => number) => Promise<T>,
+			): Promise<T> => {
+				const mine = await shelf(person);
+				if (!mine.sessions.has(session) && mine.sessions.size >= SESSIONS_MAX) throw new UploadError("full");
+				let taken = 0;
+				const admit = async function* (body: SyncBody): SyncBody {
+					let unchecked = Number.POSITIVE_INFINITY;
+					for await (const part of unlessStalled(body)) {
+						unchecked += part.byteLength;
+						if (unchecked > CHECK_EVERY) {
+							// Asked of the disk again and again: others write to it, too.
+							const { bavail, bsize } = await statfs(root);
+							if (bavail * bsize < FREE_MIN) throw new UploadError("full");
+							unchecked = 0;
+						}
+						taken += part.byteLength;
+						mine.coming += part.byteLength;
+						if (gone.has(person)) throw new Error("the account was removed");
+						if (mine.bytes + mine.coming > settings.maxBytes) throw new UploadError("full");
+						yield part;
+					}
+				};
+				const written = write(mine, admit, () => taken).finally(() => {
+					mine.coming -= taken;
+				});
+				mine.writing.add(written);
+				try {
+					return await written;
+				} finally {
+					mine.writing.delete(written);
+				}
+			};
+
+			/** Counts `person`'s again, after something was deleted. */
+			const recount = async (person: string) => {
+				const mine = await shelf(person);
+				const folder = folderOf(person);
+				const names = await namesIn(folder);
+				mine.sessions.clear();
+				for (const name of names) mine.sessions.add(name);
+				mine.bytes = await sizeOf(folder);
+				mine.at = await lastUpload(folder, names);
 				changes.tell();
 			};
 
 			const run = Effect.runForkWith(yield* Effect.context());
 			accounts.onRemove((person) => {
+				const folder = folderOf(person);
+				const known = shelves.get(person);
+				gone.add(person);
 				shelves.delete(person);
-				rm(folderOf(person), { recursive: true, force: true }).catch((error: unknown) =>
+				(async () => {
+					// What is under way ends first: it would make the folder again.
+					await Promise.allSettled((await known?.catch(() => undefined))?.writing ?? []);
+					await rm(folder, { recursive: true, force: true });
+				})().catch((error: unknown) =>
 					run(Effect.logWarning("The backups of a removed person could not be deleted", error)),
 				);
 			});
 
 			return Backups.of({
 				of: async (person) => (await shelf(person)).remote,
-				admitted: async function* (person, body) {
-					const mine = await shelf(person);
-					const { bavail, bsize } = await statfs(root);
-					let room = bavail * bsize - FREE_MIN;
-					for await (const part of unlessStalled(body)) {
-						room -= part.byteLength;
-						if (room < 0 || mine.bytes + part.byteLength > settings.maxBytes) throw new UploadError("full");
-						// Counted as it comes: uploads at the same time share the room.
-						mine.bytes += part.byteLength;
-						yield part;
-					}
+				page: async (person, from, count) => {
+					const names = [...(await shelf(person)).sessions].sort();
+					const page = names.slice(from, from + count);
+					const folder = folderOf(person);
+					// The store lists all there is in its folder: this one is shown the page alone.
+					const listDir: typeof nodeFiles.listDir = async (path, ctx) =>
+						path === folder
+							? { ok: true, value: page.map((name) => ({ name, kind: "directory" })) }
+							: nodeFiles.listDir(path, ctx);
+					const { sessions } = await new FileSystemSyncRemote({ ...nodeFiles, listDir }, folder).sessions(
+						undefined,
+						context,
+					);
+					return { sessions, next: from + count < names.length ? from + count : undefined };
 				},
-				remove: (person, session) => remove(person, join(folderOf(person), session)),
+				put: (person, { session, after, to, device, archive }, body) =>
+					storing(person, session, async (mine, admit, taken) => {
+						const result = await mine.remote.putBatch(session, after, to, device, admit(body), context, { archive });
+						if (result.type === "created") {
+							mine.sessions.add(session);
+							// The batch, and the file that says where it is.
+							mine.bytes += onDisk(taken()) + onDisk(1);
+							mine.at = Date.now();
+							changes.tell();
+						}
+						return result;
+					}),
+				describe: (person, session, meta) =>
+					storing(person, session, async (mine, admit) => {
+						const before = await mine.remote.getMeta(session, context);
+						const size = (of: JsonObject) => Buffer.byteLength(JSON.stringify(of));
+						for await (const _ of admit(once(JSON.stringify(meta))));
+						await mine.remote.putMeta(session, meta, context);
+						mine.sessions.add(session);
+						mine.bytes += onDisk(size(meta)) - (before === undefined ? 0 : onDisk(size(before)));
+					}),
+				remove: async (person, session) => {
+					await rm(inside(folderOf(person), session), { recursive: true, force: true });
+					await recount(person);
+				},
 				removeAll: async (person) => {
 					// The folder itself stays: its store expects it.
 					for (const session of await namesIn(folderOf(person))) {
-						await rm(join(folderOf(person), session), { recursive: true, force: true });
+						await rm(inside(folderOf(person), session), { recursive: true, force: true });
 					}
-					await remove(person, join(folderOf(person), ".none"));
+					await recount(person);
 				},
 				summary: async (person) => {
-					const folder = folderOf(person);
-					const times = await Promise.all(
-						(await namesIn(folder)).map((session) =>
-							stat(join(folder, session, "head.json")).then(
-								({ mtimeMs }) => mtimeMs,
-								() => 0,
-							),
-						),
-					);
-					const at = Math.max(0, ...times);
-					return {
-						// A Pi's own data is kept as a session of its own.
-						sessions: times.length,
-						bytes: times.length === 0 ? 0 : (await shelf(person)).bytes,
-						at: at === 0 ? undefined : at,
-					};
+					const { sessions, bytes, at } = await shelf(person);
+					return { sessions: sessions.size, bytes, at };
 				},
 				changes,
 			});
 		}),
 	);
+}
+
+async function* once(text: string): SyncBody {
+	yield Buffer.from(text);
+}
+
+/** What a file of `size` bytes takes on a disk: whole blocks, however little is in it. */
+function onDisk(size: number): number {
+	return Math.ceil(size / BLOCK) * BLOCK;
+}
+
+/** When something was last uploaded to one of `sessions` in `folder`. */
+async function lastUpload(folder: string, sessions: Iterable<string>): Promise<number | undefined> {
+	let last = 0;
+	for (const session of sessions) {
+		const at = await stat(join(folder, session, "head.json")).then(
+			({ mtimeMs }) => mtimeMs,
+			() => 0,
+		);
+		last = Math.max(last, at);
+	}
+	return last === 0 ? undefined : last;
 }
 
 async function namesIn(folder: string): Promise<string[]> {
@@ -170,7 +308,7 @@ async function sizeOf(folder: string): Promise<number> {
 		if (!entry.isFile()) continue;
 		// One that went meanwhile takes nothing.
 		bytes += await stat(join(entry.parentPath, entry.name)).then(
-			({ size }) => size,
+			({ size }) => onDisk(size),
 			() => 0,
 		);
 	}

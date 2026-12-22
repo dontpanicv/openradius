@@ -1,7 +1,18 @@
 // Refusing a WebSocket upgrade: a plain HTTP answer on the socket.
 
-import { STATUS_CODES } from "node:http";
+import { type IncomingMessage, STATUS_CODES } from "node:http";
 import type { Duplex } from "node:stream";
+
+/** Whether `request` asks for a WebSocket as RFC 6455 has it: seen to before anything is opened for it. */
+export function isWebSocket(request: IncomingMessage): boolean {
+	const { upgrade, "sec-websocket-key": key, "sec-websocket-version": version } = request.headers;
+	return (
+		request.method === "GET" &&
+		upgrade?.toLowerCase() === "websocket" &&
+		version === "13" &&
+		/^[+/0-9A-Za-z]{22}==$/.test(key ?? "")
+	);
+}
 
 export function refuseUpgrade(
 	socket: Duplex,

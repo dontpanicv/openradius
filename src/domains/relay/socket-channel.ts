@@ -28,13 +28,19 @@ const LOW_BYTES = 64 * 1024;
 
 const PING_MS = 30_000;
 
+/** The largest message of someone nobody let in, at a public forward: it is held whole, however slow its other side. */
+const VISITOR_MESSAGE_MAX = 2 * 1024 * 1024;
+
 /** Answers with the first subprotocol asked for: what hosts offer their own server. */
-const browsers = new WebSocketServer({
-	noServer: true,
-	perMessageDeflate: false,
-	maxPayload: CHANNEL_MESSAGE_MAX,
-	handleProtocols: (offered) => [...offered][0] ?? false,
-});
+const browsersWith = (maxPayload: number) =>
+	new WebSocketServer({
+		noServer: true,
+		perMessageDeflate: false,
+		maxPayload,
+		handleProtocols: (offered) => [...offered][0] ?? false,
+	});
+const people = browsersWith(CHANNEL_MESSAGE_MAX);
+const visitors = browsersWith(VISITOR_MESSAGE_MAX);
 
 export function relaySocket({ link, opening, holder, request, socket, head, fail }: SocketRelay): void {
 	let over = false;
@@ -45,7 +51,7 @@ export function relaySocket({ link, opening, holder, request, socket, head, fail
 		clearTimeout(timer);
 		channel?.close(quiet);
 		for (const open of sockets) closeWith(open, code, reason);
-		if (sockets.length < 2 && !socket.destroyed) fail(failure);
+		if (sockets.length < 2 && socket.writable) fail(failure);
 	};
 	const channel = link.openSocket(
 		opening,
@@ -64,6 +70,7 @@ export function relaySocket({ link, opening, holder, request, socket, head, fail
 			host.on("close", (code, reason) => end(code, reason.toString("utf8"), "failed"));
 			host.pause();
 			socket.off("close", left);
+			const browsers = opening.principal === undefined ? visitors : people;
 			browsers.handleUpgrade(request, socket, head, (browser) => {
 				if (over) return browser.terminate();
 				sockets.push(browser);
@@ -75,6 +82,8 @@ export function relaySocket({ link, opening, holder, request, socket, head, fail
 				keepAlive(browser);
 				keepAlive(host);
 			});
+			// It answers at once. One it refused, or whose browser just left, gets no socket and says nothing about it.
+			if (sockets.length < 2) left();
 		},
 	);
 	const left = () => end(1001, "", "failed");

@@ -6,12 +6,12 @@
 import { and, eq, gt, isNull, lt } from "drizzle-orm";
 import { Context, Effect, Layer, Schedule } from "effect";
 import { Database } from "../../platform/database.ts";
-import { ExpiringMap } from "../../platform/limits.ts";
+import { AttemptLimit, ExpiringMap } from "../../platform/limits.ts";
 import { hashOf, newSecret } from "../../platform/random.ts";
 import { Settings } from "../../platform/settings.ts";
 import { Accounts } from "../accounts/index.ts";
 import { Directory, type ServerRow } from "../directory/index.ts";
-import { originOf } from "../relay/index.ts";
+import { originOf, tunnelHost } from "../relay/index.ts";
 import { Tokens } from "../tokens/index.ts";
 import { view } from "./schema.ts";
 
@@ -52,13 +52,21 @@ export class Views extends Context.Service<Views, ViewsShape>()("openradius/view
 			const tokens = yield* Tokens;
 			const directory = yield* Directory;
 			const grants = new ExpiringMap<Grant>(GRANT_MS);
+			// One person's must not push out the others': a page asks for one each time it is opened.
+			const openings = new AttemptLimit(300, GRANT_MS);
 
 			const meansStand = (means: Means) =>
 				"session" in means ? accounts.sessionStands(means.session) : tokens.stands(means.grant);
-			const allowed = ({ serverId, userId, sessionId, grantId }: View) => {
+			/** A machine has no page of its own. A private forward is its owner's alone, whoever else the Pi lets in. */
+			const mayView = (person: string, row: ServerRow, host: string) => {
+				const kind = tunnelHost(settings, host)?.kind;
+				if (kind === "forward") return row.userId === person;
+				return kind === "page" && row.kind === "pi" && directory.mayOpen(person, row);
+			};
+			const allowed = ({ host, serverId, userId, sessionId, grantId }: View) => {
 				const row = directory.byId(serverId);
 				const means = sessionId !== null ? { session: sessionId } : { grant: grantId ?? "" };
-				return row !== undefined && directory.mayOpen(userId, row) && meansStand(means);
+				return row !== undefined && mayView(userId, row, host) && meansStand(means);
 			};
 
 			yield* Effect.sync(() => db.delete(view).where(lt(view.expiresAt, Date.now())).run()).pipe(
@@ -68,12 +76,9 @@ export class Views extends Context.Service<Views, ViewsShape>()("openradius/view
 
 			return Views.of({
 				open: ({ person, means }, row, path, forward) => {
-					// A machine has no page of its own. A private forward is its owner's alone, whoever else the Pi lets in.
-					const allowed =
-						forward === undefined ? row.kind === "pi" && directory.mayOpen(person, row) : row.userId === person;
-					if (!allowed) return undefined;
 					const name = forward === undefined ? row.label : `fwd--${row.label}--${forward}`;
 					const url = new URL("/__grant", originOf(settings, name));
+					if (!mayView(person, row, url.host) || openings.take(person) > 0) return undefined;
 					const token = newSecret();
 					grants.set(token, { person, means, host: url.host, server: row.id });
 					url.searchParams.set("token", token);
@@ -84,7 +89,7 @@ export class Views extends Context.Service<Views, ViewsShape>()("openradius/view
 					const grant = grants.take(token);
 					const row = grant && directory.byId(grant.server);
 					if (grant?.host !== host || row === undefined) return undefined;
-					if (!directory.mayOpen(grant.person, row) || !meansStand(grant.means)) return undefined;
+					if (!mayView(grant.person, row, host) || !meansStand(grant.means)) return undefined;
 					const cookie = newSecret();
 					const { means } = grant;
 					db.insert(view)

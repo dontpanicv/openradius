@@ -8,7 +8,7 @@ import { clientAddress } from "../../platform/api.ts";
 import { AttemptLimit } from "../../platform/limits.ts";
 import { safeRoute } from "../../platform/route.ts";
 import { Settings } from "../../platform/settings.ts";
-import { refuseUpgrade } from "../../platform/upgrades.ts";
+import { isWebSocket, refuseUpgrade } from "../../platform/upgrades.ts";
 import { Accounts } from "../accounts/index.ts";
 import { Directory } from "../directory/index.ts";
 import { HEADERS_MAX, type HttpFailure, PATH_MAX, Relay, relayHttp, relaySocket, tunnelHost } from "../relay/index.ts";
@@ -151,7 +151,7 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 				upgrade: (request, socket, head) => {
 					const host = tunnelHost(settings, request.headers.host ?? "");
 					if (host === undefined) return refuseUpgrade(socket, 404, "not_found");
-					const wrong = malformed(request);
+					const wrong = malformed(request) ?? (isWebSocket(request) ? undefined : 400);
 					if (wrong !== undefined) return refuseUpgrade(socket, wrong, "invalid_request");
 					const entry = entries.of(request, host, true);
 					if (entry.kind === "foreign") return refuseUpgrade(socket, 403, "foreign_origin");

@@ -271,6 +271,17 @@ describe("a WebSocket through the relay", () => {
 		expect(await closed).toEqual([4001, "enough"]);
 	});
 
+	it("opens nothing for what is no WebSocket", async () => {
+		const { host, origin, cookie } = await setUp();
+		const good = { "sec-websocket-key": randomBytes(16).toString("base64"), "sec-websocket-version": "13" };
+		const asked = [{}, { ...good, "sec-websocket-version": "7" }, { ...good, "sec-websocket-key": "short" }];
+		for (const headers of asked) {
+			const upgrading = { connection: "Upgrade", upgrade: "websocket", cookie, origin };
+			expect((await send(app, origin, { path: "/live", headers: { ...upgrading, ...headers } })).statusCode).toBe(400);
+		}
+		expect(host.messages.some(({ type }) => type === "connection_open")).toBe(false);
+	});
+
 	it("is refused as the Pi refuses it", async () => {
 		const { host, origin, cookie } = await setUp();
 		const browsing = upgrade(origin, { cookie, origin });
