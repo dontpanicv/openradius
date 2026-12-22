@@ -135,6 +135,8 @@ export async function startServer(cleanup: Cleanup, more: NodeJS.ProcessEnv = {}
 
 export type TestPi = {
 	readonly port: number;
+	/** Its data directory. */
+	readonly folder: string;
 	/** Its owner's link, valid once. */
 	readonly ownerLink: string;
 	readonly output: () => string;
@@ -189,6 +191,7 @@ export async function startPi(cleanup: Cleanup, server: TestServer, options: PiO
 	await start();
 	return {
 		port,
+		folder,
 		ownerLink: ownerLink()!,
 		output: () => program.output,
 		command: (name, args) => ask(join(folder, "server.sock"), name, args),

@@ -82,6 +82,18 @@ describe("a Pi in a browser", () => {
 		await (await piFrame(me.page)).getByText(`${ECHO} still there after the Pi`).waitFor();
 	});
 
+	it("has the name its owner gives it in the Pi", async () => {
+		const { settings } = (await pi.command("radius-status")) as { settings: string };
+		const session = me.page.url();
+		await me.page.goto(session.replace(/(\/pi\/[^/]+\/[^/]+).*/, `$1${settings}`));
+		const frame = await piFrame(me.page);
+		await frame.getByRole("textbox", { name: "Name" }).fill("Kitchen Pi");
+		await frame.getByRole("button", { name: "Save" }).click();
+		await me.page.goto(server.shell);
+		await me.page.getByText("Kitchen Pi").waitFor();
+		await me.page.goto(session);
+	});
+
 	it("works on a phone-sized screen", async () => {
 		await me.page.setViewportSize(PHONE);
 		await me.page.reload();

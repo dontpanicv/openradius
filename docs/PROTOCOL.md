@@ -70,9 +70,11 @@ Found while building; checked against a real Pi 1.11, unless it says otherwise.
 - **`replace=1`** ends the connected host with 1012 "Server host replaced"; without it a second host gets `409`. A host
   whose sign-in ended is closed with 1008, and its next connect gets `401`.
 - **Invalid messages** from a host are ignored, or end their own channel. Radius ends the whole host instead.
+- **The desktop app** asks its default Pi (`radius-pis`, `radius-open`), exchanges the grant without its `path` for a cookie
+  (`204`), posts to `/_pi-roam/sign-in/radius/` and loads the page. When its cookie is over, it takes the redirect to
+  `/pi/forward` as the Pi lost and starts again. `npm run test:mac` runs the app's own code through this.
 - **Credit** goes back in parts of at least 64 KiB of the 256 KiB window.
 
 ## Open questions
 
 - How `pi-env` (host protocol v5) differs in practice (milestone 3).
-- Whether the desktop app needs anything `/__grant` and `radius-open` don't give yet (milestone 2).

@@ -6,7 +6,8 @@ import { WebSocket } from "ws";
 import { Directory } from "../../src/domains/directory/index.ts";
 import { Tokens } from "../../src/domains/tokens/index.ts";
 import { Views } from "../../src/domains/viewing/index.ts";
-import { type App, bodyOf, connected, type RawRequest, ScriptedHost, send, startApp } from "../support/app.ts";
+import { type App, connected, ScriptedHost, startApp } from "../support/app.ts";
+import { bodyOf, type RawRequest, send } from "../support/http.ts";
 import { eventually } from "../support/processes.ts";
 
 const WINDOW = 256 * 1024;
@@ -323,6 +324,14 @@ describe("a view", () => {
 		response.resume();
 		app.get(Directory).report(server, []);
 		await cut;
+		expect((await send(app, origin, { headers: { cookie } })).statusCode).toBe(401);
+	});
+
+	it("ends when its browser leaves", async () => {
+		const { origin, cookie } = await setUp();
+		const left = await send(app, origin, { path: "/__leave", headers: { cookie } });
+		expect(left.headers).toMatchObject({ location: app.shell });
+		expect(String(left.headers["set-cookie"])).toContain("Max-Age=0");
 		expect((await send(app, origin, { headers: { cookie } })).statusCode).toBe(401);
 	});
 

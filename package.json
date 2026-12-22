@@ -20,6 +20,7 @@
 		"format": "biome check --write . && stylelint --fix 'src/**/*.css'",
 		"test": "vitest run --project unit",
 		"test:e2e": "npm run build && vitest run --project e2e",
+		"test:mac": "npm run build && node scripts/check-mac-app.ts",
 		"db:generate": "drizzle-kit generate",
 		"prepare": "git config core.hooksPath .githooks || true"
 	},

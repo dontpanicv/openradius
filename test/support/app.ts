@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage } from "node:http";
+import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, Effect, Exit, Layer, Scope } from "effect";
@@ -145,34 +145,4 @@ export async function connected(app: App, bearer: string, options: ConnectOption
 	const host = await ScriptedHost.connect(app, bearer, options);
 	if (typeof host === "number") throw new Error(`refused with ${host}`);
 	return host;
-}
-
-export type RawRequest = {
-	readonly method?: string;
-	readonly path?: string;
-	readonly headers?: Readonly<Record<string, string>>;
-	readonly body?: Buffer;
-};
-
-/** A request to `origin`, every header as given; its response with the body still unread. */
-export function send(app: App, origin: string, raw: RawRequest = {}): Promise<IncomingMessage> {
-	return new Promise((resolve, reject) => {
-		const { method = "GET", path = "/", headers = {}, body } = raw;
-		const options = {
-			host: "127.0.0.1",
-			port: app.port,
-			method,
-			path,
-			headers: { ...headers, host: new URL(origin).host },
-		};
-		const request = httpRequest({ ...options, agent: false }, resolve);
-		request.on("error", reject);
-		request.end(body);
-	});
-}
-
-export async function bodyOf(response: IncomingMessage): Promise<Buffer> {
-	const parts: Buffer[] = [];
-	for await (const part of response) parts.push(part as Buffer);
-	return Buffer.concat(parts);
 }
