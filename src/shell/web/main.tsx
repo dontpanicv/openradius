@@ -1,11 +1,12 @@
 // The web app's entry: signed in, the app over its live connection; else the page that signs in.
 
 import { HostProvider } from "@earendil-works/chord/react";
-import { CSPProvider } from "@earendil-works/elanor-react";
+import { Button, CSPProvider } from "@earendil-works/elanor-react";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { authClient, LinkPage, SignInPage } from "../../domains/accounts/web.ts";
 import { isJoinPath, JoinPage } from "../../domains/viewing/web.ts";
+import { Centered } from "../../platform/web/centered.tsx";
 import { App } from "./app.tsx";
 import { connect } from "./connection.ts";
 import "./main.css";
@@ -20,24 +21,38 @@ function render(page: ReactNode): void {
 	);
 }
 
-/** Whether the server says nobody is signed in here (not merely that it can't be reached). */
-async function signedOut(): Promise<boolean> {
+/** Who the server says is here: someone, nobody, or no word (it can't be reached, or fails). */
+async function standing(): Promise<"in" | "out" | "unknown"> {
 	const { data, error } = await authClient.getSession();
-	return data === null && error === null;
+	if (error) return "unknown";
+	return data === null ? "out" : "in";
+}
+
+async function start(): Promise<void> {
+	switch (await standing()) {
+		case "out":
+			return render(<SignInPage />);
+		case "unknown":
+			return render(
+				<Centered title="This server did not answer" text="Check your connection, or try again in a moment.">
+					<Button onClick={() => void start()}>Try again</Button>
+				</Centered>,
+			);
+		case "in": {
+			const { host } = await connect(async () => {
+				const ended = (await standing()) === "out";
+				if (ended) location.reload();
+				return ended;
+			});
+			render(
+				<HostProvider host={host}>
+					<App />
+				</HostProvider>,
+			);
+		}
+	}
 }
 
 if (location.pathname === "/link") render(<LinkPage />);
 else if (isJoinPath(location.pathname)) render(<JoinPage />);
-else if (await signedOut()) render(<SignInPage />);
-else {
-	const { host } = await connect(async () => {
-		const ended = await signedOut();
-		if (ended) location.reload();
-		return ended;
-	});
-	render(
-		<HostProvider host={host}>
-			<App />
-		</HostProvider>,
-	);
-}
+else await start();

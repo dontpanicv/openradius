@@ -6,6 +6,8 @@
 Description=OpenRadius
 After=network-online.target
 Wants=network-online.target
+# It is tried again for as long as it takes, not five times.
+StartLimitIntervalSec=0
 
 [Service]
 User=openradius
@@ -20,7 +22,8 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-# With OPENRADIUS_BACKUPS, that folder too.
+# With OPENRADIUS_BACKUPS, that folder too; on a disk of its own, also RequiresMountsFor=<folder> under [Unit], so that
+# the service waits for the disk.
 ReadWritePaths=/opt/openradius/data
 
 [Install]

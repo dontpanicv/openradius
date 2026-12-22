@@ -4,6 +4,10 @@
 	launchd, on a Mac. As a daemon it runs without anyone signed in. Put your own user name, folders and the path of
 	node (`which node`) here, copy it to /Library/LaunchDaemons/ (owner root:wheel), then:
 	sudo launchctl bootstrap system /Library/LaunchDaemons/com.example.openradius.plist
+
+	Before that, make the log's folder, and have macOS start a new log before one gets large:
+	sudo install -d -o openradius /var/log/openradius
+	echo "/var/log/openradius/openradius.log openradius: 600 5 10240 * J" | sudo tee /etc/newsyslog.d/openradius.conf
 -->
 <plist version="1.0">
 <dict>
@@ -36,8 +40,8 @@
 		<integer>65536</integer>
 	</dict>
 	<key>StandardOutPath</key>
-	<string>/opt/openradius/data/openradius.log</string>
+	<string>/var/log/openradius/openradius.log</string>
 	<key>StandardErrorPath</key>
-	<string>/opt/openradius/data/openradius.log</string>
+	<string>/var/log/openradius/openradius.log</string>
 </dict>
 </plist>
