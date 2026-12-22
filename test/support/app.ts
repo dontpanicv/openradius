@@ -56,8 +56,8 @@ export async function startApp() {
 			return id;
 		},
 		/** Tokens of a Pi (or a machine) of `person`. */
-		tokens: (person: string, client: "pi-gateway" | "pi-env" = "pi-gateway") =>
-			get(Tokens).issue(clientOf(client)!, person, "gateway"),
+		tokens: (person: string, client: "pi-gateway" | "pi-env" = "pi-gateway", server?: string) =>
+			get(Tokens).issue(clientOf(client)!, person, "gateway", server),
 		stop: async () => {
 			await Effect.runPromise(Scope.close(scope, Exit.void));
 			rmSync(data, { recursive: true, force: true });

@@ -37,20 +37,31 @@ export type TokenSet = {
 };
 
 /** Whom a bearer stands for: the person, and the grant it is of. */
-export type Bearer = { readonly person: string; readonly grant: string; readonly client: string };
+export type Bearer = {
+	readonly person: string;
+	readonly grant: string;
+	readonly client: Client["id"];
+	/** The one machine it is for (`null`: a Pi's). */
+	readonly server: string | null;
+};
 
 export type Grant = {
 	readonly id: string;
-	readonly client: string;
+	readonly client: Client["id"];
 	readonly createdAt: number;
 	readonly seenAt: number;
 };
 
 type TokensShape = {
-	/** A new grant of `person` to `client`. */
-	readonly issue: (client: Client, person: string, scope: string) => TokenSet;
+	/** A new grant of `person` to `client`, for machine `server` alone when it names one. */
+	readonly issue: (
+		client: Client,
+		person: string,
+		scope: string,
+		server?: string,
+	) => TokenSet & { readonly grant: string };
 	/** New tokens for refresh token `token` of `client`; `undefined` when it is none, too old or replayed. */
-	readonly refresh: (client: string, token: string) => TokenSet | undefined;
+	readonly refresh: (client: Client["id"], token: string) => TokenSet | undefined;
 	/** Whom access token `token` stands for, if it does. */
 	readonly bearer: (token: string) => Bearer | undefined;
 	/** Whether `grant` still stands. */
@@ -58,7 +69,7 @@ type TokensShape = {
 	readonly grantsOf: (person: string) => readonly Grant[];
 	readonly revoke: (grant: string) => void;
 	/** Ends the grant that `token` (of either kind) belongs to, if any. */
-	readonly revokeByToken: (client: string, token: string) => void;
+	readonly revokeByToken: (client: Client["id"], token: string) => void;
 	/** Calls `listener` with each grant that ends. */
 	readonly onRevoke: (listener: (grant: string) => void) => void;
 	readonly changes: Changes;
@@ -131,14 +142,22 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 			};
 
 			return Tokens.of({
-				issue: (client, person, scope) => {
+				issue: (client, person, scope, server) => {
 					const id = newId("grt");
 					const now = Date.now();
 					db.insert(grant)
-						.values({ id, userId: person, clientId: client.id, scope, createdAt: now, seenAt: now })
+						.values({
+							id,
+							userId: person,
+							clientId: client.id,
+							scope,
+							serverId: server ?? null,
+							createdAt: now,
+							seenAt: now,
+						})
 						.run();
 					changes.tell();
-					return give(id, null, scope);
+					return { ...give(id, null, scope), grant: id };
 				},
 				refresh: (client, token) => {
 					const now = Date.now();
@@ -172,9 +191,9 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 						.get();
 					if (found === undefined || found.access_token.expiresAt <= now) return undefined;
 					confirm(found.refresh_token);
-					const { id, userId, clientId, seenAt } = found.grant;
+					const { id, userId, clientId, serverId, seenAt } = found.grant;
 					if (seenAt < now - SEEN_MS) db.update(grant).set({ seenAt: now }).where(eq(grant.id, id)).run();
-					return { person: userId, grant: id, client: clientId };
+					return { person: userId, grant: id, client: clientId, server: serverId };
 				},
 				stands: (id) => db.select({ id: grant.id }).from(grant).where(eq(grant.id, id)).get() !== undefined,
 				grantsOf: (person) =>

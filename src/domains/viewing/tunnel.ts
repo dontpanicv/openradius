@@ -113,16 +113,17 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 				const view = value === undefined ? undefined : views.find(value, host);
 				const row = view && directory.byId(view.serverId);
 				if (view === undefined || row === undefined) return undefined;
+				const origin = `${tunnel.scheme}//${host}`;
 				const opening: Opening = {
 					principal: { kind: "user", id: view.userId, organization_id: accounts.organization.id },
-					public_origin: `${tunnel.scheme}//${host}`,
+					public_origin: origin,
 					request: {
 						method: request.method ?? "GET",
 						path: request.url ?? "/",
 						headers: pageRequestHeaders(request, shell),
 					},
 				};
-				return { row, opening, holder: { stands: () => views.stands(view) }, link: relay.link(row.id) };
+				return { origin, opening, holder: { stands: () => views.stands(view) }, link: relay.link(row.id) };
 			};
 
 			/** Why the relay takes no such request from anyone. */
@@ -146,8 +147,8 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 					if (url.pathname === "/__leave") return leave(request, response);
 					const seen = viewed(request);
 					if (seen === undefined) return signIn(request, response);
-					const { opening, holder, link } = seen;
-					if (!isOwnRequest(request, opening.public_origin, false)) {
+					const { origin, opening, holder, link } = seen;
+					if (!isOwnRequest(request, origin, false)) {
 						return notice(response, 403, "Another page may not send requests here.");
 					}
 					if (link === undefined) return notice(response, 503, "This Pi is offline.", { again: true });
@@ -167,8 +168,8 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 					if (wrong !== undefined) return refuseUpgrade(socket, wrong, "invalid_request");
 					const seen = viewed(request);
 					if (seen === undefined) return refuseUpgrade(socket, 401, "not_signed_in");
-					const { opening, holder, link } = seen;
-					if (!isOwnRequest(request, opening.public_origin, true)) return refuseUpgrade(socket, 403, "foreign_origin");
+					const { origin, opening, holder, link } = seen;
+					if (!isOwnRequest(request, origin, true)) return refuseUpgrade(socket, 403, "foreign_origin");
 					if (link === undefined) return refuseUpgrade(socket, 503, "offline");
 					const fail = (failure: HttpFailure) => refuseUpgrade(socket, STATUS[failure], failure);
 					relaySocket({ link, opening, holder, request, socket, head, fail });

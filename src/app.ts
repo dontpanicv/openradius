@@ -2,9 +2,10 @@
 
 import { Layer } from "effect";
 import { Accounts } from "./domains/accounts/index.ts";
+import { SignIns } from "./domains/connecting/index.ts";
 import { Directory } from "./domains/directory/index.ts";
 import { Relay } from "./domains/relay/index.ts";
-import { SignIns, Tokens } from "./domains/tokens/index.ts";
+import { Tokens } from "./domains/tokens/index.ts";
 import { Tunnel, Views } from "./domains/viewing/index.ts";
 import { frontDoor } from "./front-door.ts";
 import { Database } from "./platform/database.ts";
@@ -24,8 +25,8 @@ export const serverLayer = (env: Environment) =>
 		Layer.provideMerge(Layer.mergeAll(ShellApi.layer, Site.layer, Tunnel.layer)),
 		Layer.provideMerge(Views.layer),
 		Layer.provideMerge(Relay.layer),
-		Layer.provideMerge(Directory.layer),
 		Layer.provideMerge(SignIns.layer),
+		Layer.provideMerge(Directory.layer),
 		Layer.provideMerge(Tokens.layer),
 		Layer.provideMerge(accountsLayer(env)),
 	);

@@ -67,6 +67,13 @@ export class Directory extends Context.Service<Directory, DirectoryShape>()("ope
 					.where(and(eq(serverUser.serverId, row.id), eq(serverUser.userId, person)))
 					.get() !== undefined;
 
+			// A machine lives as long as its sign-in: `pi-env uninstall` ends that, and expects to be gone from the list. A
+			// Pi stays: it signs in again under the same id.
+			tokens.onRevoke((grant) => {
+				const ended = and(eq(server.grantId, grant), eq(server.kind, "env"));
+				if (db.delete(server).where(ended).run().changes > 0) changes.tell();
+			});
+
 			return Directory.of({
 				arrive: ({ id, kind, person, grant, name }) => {
 					const now = Date.now();

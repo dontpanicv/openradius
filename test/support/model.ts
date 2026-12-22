@@ -1,5 +1,5 @@
 // A model on loopback that a test's Pi can talk to: an OpenAI-compatible endpoint that streams the last message back,
-// word by word.
+// word by word. Told `run: <command>`, it runs that command with its shell tool and says what came back.
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -10,10 +10,11 @@ export const ECHO = "You said:";
 
 type Message = { readonly role: string; readonly content: string | readonly { readonly text?: string }[] };
 
-function lastSaid(body: string): string {
+/** The last message that is a person's or a tool's: who said it, and what. */
+function lastSaid(body: string): { readonly role: string; readonly text: string } {
 	const { messages } = JSON.parse(body) as { messages: readonly Message[] };
-	const content = messages.findLast(({ role }) => role === "user")?.content ?? "";
-	return typeof content === "string" ? content : content.map(({ text = "" }) => text).join("");
+	const { role, content } = messages.findLast((message) => ["user", "tool"].includes(message.role))!;
+	return { role, text: typeof content === "string" ? content : content.map(({ text = "" }) => text).join("") };
 }
 
 /** Starts the model; the Pi's `models.json` that names it. */
@@ -28,7 +29,16 @@ export async function startModel(cleanup: Cleanup): Promise<object> {
 				`data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", model: "echo", choices })}\n\n`,
 			);
 		};
-		for (const word of `${ECHO} ${lastSaid(body)}`.split(/(?<= )/)) {
+		const { role, text } = lastSaid(body);
+		// Pi Roam puts who said it in front.
+		const command = role === "user" ? /^(?:<sender[^>]*>)?run: (.*)$/m.exec(text)?.[1] : undefined;
+		if (command !== undefined) {
+			const call = { name: "bash", arguments: JSON.stringify({ command }) };
+			send({ role: "assistant", tool_calls: [{ index: 0, id: "call_1", type: "function", function: call }] });
+			send({}, "tool_calls");
+			return response.end("data: [DONE]\n\n");
+		}
+		for (const word of `${ECHO} ${text}`.split(/(?<= )/)) {
 			send({ role: "assistant", content: word });
 			await new Promise((resolve) => setTimeout(resolve, 20));
 		}

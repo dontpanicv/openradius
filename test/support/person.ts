@@ -68,8 +68,9 @@ export async function connectByCode({ page }: Person, pi: TestPi): Promise<void>
 /** Opens the person's one Pi from the list; its page's frame. */
 export async function openPi({ page }: Person, server: TestServer) {
 	await page.goto(server.shell);
-	await page.getByText("Online").waitFor();
-	await page.locator("a[href^='/pi/']").click();
+	const pi = page.locator("a[href^='/pi/']");
+	await pi.getByText("Online").waitFor();
+	await pi.click();
 	return piFrame(page);
 }
 

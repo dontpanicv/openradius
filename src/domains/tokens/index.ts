@@ -1,4 +1,3 @@
-export { tokensFacet } from "./facet.ts";
-export { authenticated, bearerIn, tokenRoutes } from "./routes.ts";
-export { SignIns } from "./sign-ins.ts";
-export { type Bearer, Tokens } from "./tokens.ts";
+export { authenticated, bearerIn } from "./bearer.ts";
+export { type Client, clientOf, isLoopbackRedirect, scopeFor } from "./clients.ts";
+export { type Bearer, type TokenSet, Tokens } from "./tokens.ts";

@@ -351,6 +351,45 @@ describe("a view", () => {
 	});
 });
 
+describe("a machine", () => {
+	const V5 = { protocol: "pi-server.host.v5" };
+
+	/** A machine of Ann's that enrolled and connected. */
+	async function machine() {
+		const server = randomUUID();
+		const { access, grant: of } = app.tokens(ann, "pi-env", server);
+		app.get(Directory).arrive({ id: server, kind: "env", person: ann, grant: of, name: "Box" });
+		return { server, access, host: await connected(app, access, { ...V5, server }) };
+	}
+
+	it("has a token for its own connection alone", async () => {
+		const { access } = await machine();
+		const headers = { authorization: `Bearer ${access}` };
+		for (const path of ["/v1/context", "/v1/pi/servers", "/v1/pi/servers/org/x/open"]) {
+			const method = path.endsWith("open") ? "POST" : "GET";
+			expect((await fetch(`${app.gateway}${path}`, { method, headers })).status).toBe(403);
+		}
+		expect(await ScriptedHost.connect(app, access, { ...V5, server: randomUUID() })).toBe(403);
+		expect(await ScriptedHost.connect(app, access, { server: (await machine()).server })).toBe(403);
+	});
+
+	it("takes its owner's channels, and nobody else's", async () => {
+		const { server, access, host } = await machine();
+		const client = { server, protocol: "pi-server.client.v2" };
+		expect(await ScriptedHost.connect(app, app.tokens(eve).access, client)).toBe(404);
+		expect(await ScriptedHost.connect(app, access, client)).toBe(403);
+		const opening = ScriptedHost.connect(app, app.tokens(ann).access, client);
+		const opened = await host.opened();
+		expect(opened).toMatchObject({ kind: "ws", principal: { kind: "user", id: ann } });
+		expect(opened).not.toHaveProperty("request");
+		host.say({ type: "connection_close", connection_id: opened.connection_id, code: 1011 });
+		expect(await opening).toBe(502);
+		host.close();
+		await eventually("it is offline", async () => !app.get(Directory).isOnline(server));
+		expect(await ScriptedHost.connect(app, app.tokens(ann).access, client)).toBe(503);
+	});
+});
+
 describe("a host", () => {
 	it("can't take another person's server, or connect with another client's tokens", async () => {
 		const { server } = await setUp();

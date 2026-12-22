@@ -7,6 +7,7 @@ import { WebSocketServer } from "ws";
 import { AttemptLimit } from "../../platform/limits.ts";
 import { Settings } from "../../platform/settings.ts";
 import { refuseUpgrade } from "../../platform/upgrades.ts";
+import { Accounts } from "../accounts/index.ts";
 import { Directory, type ServerRow, serverName } from "../directory/index.ts";
 import { type Bearer, bearerIn, Tokens } from "../tokens/index.ts";
 import { HostLink } from "./host-link.ts";
@@ -14,10 +15,12 @@ import { originOf, templatesOf } from "./origins.ts";
 import {
 	CHANNEL_MESSAGE_MAX,
 	CHANNEL_PROTOCOL,
+	CLIENT_PROTOCOL,
 	HOST_MESSAGE_MAX,
 	HOST_PROTOCOLS,
 	type HostProtocol,
 } from "./protocol.ts";
+import { relaySocket, type SocketFailure } from "./socket-channel.ts";
 
 type RelayShape = {
 	/** The host connected as `server` now. */
@@ -32,6 +35,9 @@ const HOST_PATH = /^\/v1\/servers\/([0-9a-f-]{36})\/connect$/;
 const CHANNEL_PATH = /^\/v1\/servers\/([0-9a-f-]{36})\/channels\/([0-9a-f-]{36})$/;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
+/** What a client's upgrade is refused with. */
+const FAILED: Readonly<Record<SocketFailure, number>> = { busy: 503, refused: 403, failed: 502, timeout: 504 };
+
 /** The client whose tokens connect a host of each protocol. */
 const CLIENT = { pi: "pi-gateway", env: "pi-env" } as const;
 
@@ -41,6 +47,7 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 		Effect.gen(function* () {
 			const settings = yield* Settings;
 			const directory = yield* Directory;
+			const { organization } = yield* Accounts;
 			const tokens = yield* Tokens;
 			const links = new Map<string, HostLink>();
 			const connects = new AttemptLimit(60, 60_000);
@@ -73,7 +80,8 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 				const protocol = protocolsOf(request).find((offered): offered is HostProtocol => offered in HOST_PROTOCOLS);
 				if (protocol === undefined) return refuseUpgrade(socket, 400, "unsupported_protocol");
 				const kind = HOST_PROTOCOLS[protocol];
-				if (!UUID.test(id) || bearer.client !== CLIENT[kind]) return refuseUpgrade(socket, 403, "forbidden");
+				const own = bearer.server === null || bearer.server === id;
+				if (!UUID.test(id) || bearer.client !== CLIENT[kind] || !own) return refuseUpgrade(socket, 403, "forbidden");
 				const wait = connects.take(id);
 				if (wait > 0) return refuseUpgrade(socket, 429, "rate_limited", { "retry-after": String(wait) });
 				if (links.has(id) && url.searchParams.get("replace") !== "1") {
@@ -89,6 +97,19 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 					const link: HostLink = new HostLink(open, { server: id, grant: bearer.grant, tickets }, () => gone(link));
 					connected(link);
 				});
+			};
+
+			/** A Pi's channel to one of its owner's machines. */
+			const client = (id: string, bearer: Bearer, request: IncomingMessage, socket: Duplex, head: Buffer) => {
+				const row = directory.byId(id);
+				if (bearer.client !== "pi-gateway") return refuseUpgrade(socket, 403, "forbidden");
+				if (row?.kind !== "env" || row.userId !== bearer.person) return refuseUpgrade(socket, 404, "not_found");
+				const link = links.get(id);
+				if (link === undefined) return refuseUpgrade(socket, 503, "offline");
+				const principal = { kind: "user", id: bearer.person, organization_id: organization.id } as const;
+				const stands = () => tokens.stands(bearer.grant) && directory.byId(id)?.userId === bearer.person;
+				const fail = (failure: SocketFailure) => refuseUpgrade(socket, FAILED[failure], failure);
+				relaySocket({ link, opening: { principal }, holder: { stands }, request, socket, head, fail });
 			};
 
 			const channel = (id: string, connection: string, request: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -128,6 +149,7 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 					if (id === undefined) return refuseUpgrade(socket, 404, "not_found");
 					const bearer = bearerIn(request.headers.authorization, tokens);
 					if (bearer === undefined) return refuseUpgrade(socket, 401, "invalid_token");
+					if (protocolsOf(request).includes(CLIENT_PROTOCOL)) return client(id, bearer, request, socket, head);
 					host(url, id, bearer, request, socket, head);
 				},
 				sweep: () => {

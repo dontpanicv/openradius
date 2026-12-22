@@ -5,9 +5,9 @@ import { Button, Container, Page, PageHeader } from "@earendil-works/elanor-reac
 import { useCallback, useMemo } from "react";
 import { Account } from "../../domains/accounts/contract.ts";
 import { AddDeviceSection, PasskeysSection, signOut } from "../../domains/accounts/web.ts";
+import { AddMachine, AuthorizePage, DevicePage, OtherConnectionsSection } from "../../domains/connecting/web.ts";
 import type { ListedServer } from "../../domains/directory/contract.ts";
 import { ServersSections, useServers } from "../../domains/directory/web.ts";
-import { AuthorizePage, DevicePage, OtherConnectionsSection } from "../../domains/tokens/web.ts";
 import { ForwardPage, PiPage } from "../../domains/viewing/web.ts";
 import { Centered } from "../../platform/web/centered.tsx";
 import { linkTo, usePath } from "../../platform/web/routes.ts";
@@ -69,7 +69,7 @@ function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: 
 						</PageHeader.Actions>
 					</PageHeader.Row>
 				</PageHeader.Root>
-				<ServersSections addressOf={addressOf} />
+				<ServersSections addressOf={addressOf} addMachine={<AddMachine />} />
 				{servers === undefined ? null : <OtherConnectionsSection listed={listed} />}
 				<PasskeysSection />
 				<AddDeviceSection />

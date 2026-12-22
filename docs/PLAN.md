@@ -47,6 +47,8 @@ Change it when there is a good reason, and write the reason here.
   between them. Instead every cookie is `__Host-`, the shell takes calls from its own origin only, and the relay refuses
   requests one tunnel origin sends to another.
 - **Sign-in for people:** passkeys, with a one-time link for the first owner and for new devices. No email, no password.
+- **A machine's token** connects that machine and opens nothing else: whoever takes over a machine does not get at the
+  account's other machines and Pis. A Pi's token can do all its owner can.
 - **One organization**, one owner, and members the owner adds.
 
 ### Stack
@@ -79,7 +81,8 @@ and `schema.ts` (foreign keys). `src/platform` is shared and knows no domain. Th
 | Domain | Is |
 |---|---|
 | `accounts` | people, their sessions, passkeys and one-time links |
-| `tokens` | sign-ins of Pis and machines |
+| `tokens` | access and refresh tokens of Pis and machines |
+| `connecting` | how Pis and machines sign in, and their approval |
 | `roster` | the API's routes about people |
 | `directory` | Pis and machines, whom they let in, who is online |
 | `relay` | connected hosts and their channels |
@@ -102,8 +105,8 @@ and `schema.ts` (foreign keys). `src/platform` is shared and knows no domain. Th
 
 ## Milestones
 
-Each ends with an automated test against the real client, updated docs and a pushed commit. **Done: 0, 1 and 2** (2 but for
-the owner trying the real app).
+Each ends with an automated test against the real client, updated docs and a pushed commit. **Done: 0 to 3** (2 but for the
+owner trying the real app).
 
 0. **Foundation.** Project setup, checks in CI, configuration. A test harness that starts a real Pi in a throwaway home
    against this server on loopback.

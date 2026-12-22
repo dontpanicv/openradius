@@ -2,6 +2,7 @@
 
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { user } from "../accounts/schema.ts";
+import type { Client } from "./clients.ts";
 
 export const grant = sqliteTable(
 	"grant",
@@ -10,8 +11,10 @@ export const grant = sqliteTable(
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		clientId: text("client_id").notNull(),
+		clientId: text("client_id").$type<Client["id"]>().notNull(),
 		scope: text("scope").notNull(),
+		/** The one machine it is for (none: a Pi's). */
+		serverId: text("server_id"),
 		createdAt: integer("created_at").notNull(),
 		seenAt: integer("seen_at").notNull(),
 	},

@@ -7,10 +7,10 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { Data, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { ADDRESS_HEADER } from "./domains/accounts/index.ts";
+import { connectingRoutes } from "./domains/connecting/index.ts";
 import { directoryRoutes } from "./domains/directory/index.ts";
 import { Relay } from "./domains/relay/index.ts";
 import { rosterRoutes } from "./domains/roster/index.ts";
-import { tokenRoutes } from "./domains/tokens/index.ts";
 import { Tunnel, viewingRoutes } from "./domains/viewing/index.ts";
 import { clientAddress, json } from "./platform/api.ts";
 import { Settings } from "./platform/settings.ts";
@@ -31,7 +31,7 @@ const without = Layer.unwrap(
 	),
 );
 
-const gatewayRoutes = Layer.mergeAll(tokenRoutes, rosterRoutes, directoryRoutes, viewingRoutes, without);
+const gatewayRoutes = Layer.mergeAll(connectingRoutes, rosterRoutes, directoryRoutes, viewingRoutes, without);
 
 /** Listens until its scope ends. */
 export const frontDoor = Effect.gen(function* () {

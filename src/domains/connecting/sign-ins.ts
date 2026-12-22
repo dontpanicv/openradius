@@ -1,14 +1,15 @@
-// Sign-ins of Pis and machines while a person decides: by browser (an authorization code, RFC 6749 with PKCE) and by
-// device code (RFC 8628). Nothing here outlives a restart: a sign-in under way is started again.
+// Sign-ins of Pis and machines while a person decides: by browser (an authorization code, RFC 6749 with PKCE), by device
+// code (RFC 8628), and by an enrollment code, which a person makes beforehand and a machine redeems. Nothing here
+// outlives a restart: a sign-in under way is started again.
 
 import { createHash } from "node:crypto";
 import { Context, Effect, Layer } from "effect";
 import { Refusal } from "../../platform/api.ts";
 import { ExpiringMap } from "../../platform/limits.ts";
-import { newSecret, newUserCode, normalUserCode } from "../../platform/random.ts";
+import { newSecret, newUserCode, normalUserCode, randomHex } from "../../platform/random.ts";
 import { Settings } from "../../platform/settings.ts";
-import { type Client, clientOf, isLoopbackRedirect, scopeFor } from "./clients.ts";
-import { type TokenSet, Tokens } from "./tokens.ts";
+import { Directory, type ServerRow, serverName } from "../directory/index.ts";
+import { type Client, clientOf, isLoopbackRedirect, scopeFor, type TokenSet, Tokens } from "../tokens/index.ts";
 
 /** What a Pi asks of the browser sign-in page. */
 export type AuthorizationRequest = {
@@ -36,6 +37,8 @@ type Device = {
 	/** Where the request came from: the person compares it. */
 	readonly address: string;
 	readonly startedAt: number;
+	/** The id a machine wants (none: a Pi's sign-in). */
+	readonly server: string | undefined;
 	decision:
 		| { readonly kind: "none" }
 		| { readonly kind: "denied" }
@@ -46,9 +49,22 @@ type Device = {
 /** A device sign-in as the approval page shows it. */
 export type DeviceRequest = Pick<Device, "address" | "startedAt"> & { readonly kind: Client["kind"] };
 
+/** A person's leave for one new machine. */
+type Enrollment = { readonly person: string; readonly name: string | undefined };
+
+/** What a sign-in answers: tokens, and for a machine what it is here. */
+export type Connected = TokenSet & { readonly machine?: ServerRow };
+
 const CODE_MS = 60_000;
+const ENROLLMENT_MS = 60 * 60_000;
 const DEVICE_MS = 10 * 60_000;
 const POLL_S = 3;
+
+const SERVER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** Upstream's installers of the machine agent: they take any gateway. */
+const INSTALL_SH = "https://pi.dev/roam/install.sh";
+const INSTALL_PS1 = "https://radius.earendil.com/pi-env/install.ps1";
 
 type SignInsShape = {
 	/** Whether `request` can be granted: what the page asks before it shows it. */
@@ -65,6 +81,7 @@ type SignInsShape = {
 		client: string,
 		scope: string,
 		address: string,
+		server: string | undefined,
 	) => Effect.Effect<
 		{
 			readonly deviceCode: string;
@@ -77,7 +94,18 @@ type SignInsShape = {
 	>;
 	readonly device: (typed: string) => DeviceRequest | undefined;
 	readonly decideDevice: (typed: string, person: string, approve: boolean) => boolean;
-	readonly redeemDevice: (deviceCode: string, client: string) => Effect.Effect<TokenSet, Refusal>;
+	readonly redeemDevice: (deviceCode: string, client: string) => Effect.Effect<Connected, Refusal>;
+	/** A code that connects one machine as `person`'s, with the commands that install its agent. */
+	readonly enroll: (
+		person: string,
+		name?: string,
+	) => {
+		readonly code: string;
+		readonly expiresAt: number;
+		readonly sh: string;
+		readonly ps1: string;
+	};
+	readonly redeemEnrollment: (code: string, server: string, name?: string) => Effect.Effect<Connected, Refusal>;
 };
 
 const refuse = (error: string) => new Refusal({ status: 400, error });
@@ -86,10 +114,26 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 	static readonly layer = Layer.effect(
 		SignIns,
 		Effect.gen(function* () {
-			const { shell } = yield* Settings;
+			const { shell, gateway } = yield* Settings;
 			const tokens = yield* Tokens;
+			const directory = yield* Directory;
 			const codes = new ExpiringMap<Code>(CODE_MS);
 			const devices = new ExpiringMap<Device>(DEVICE_MS, 1_000);
+			const enrollments = new ExpiringMap<Enrollment>(ENROLLMENT_MS, 1_000);
+
+			/** Registers machine `id` as `person`'s, with tokens for it alone. */
+			const connectMachine = (person: string, id: string, name: string | undefined) => {
+				const client = clientOf("pi-env")!;
+				if (!SERVER_ID.test(id)) return Effect.fail(refuse("invalid_request"));
+				if (directory.byId(id) !== undefined) return Effect.fail(refuse("server_id_claimed"));
+				const { grant, ...issued } = tokens.issue(client, person, "host offline_access", id);
+				const machine = directory.arrive({ id, kind: "env", person, grant, name });
+				if (typeof machine === "string") {
+					tokens.revoke(grant);
+					return Effect.fail(refuse(machine));
+				}
+				return Effect.succeed({ ...issued, machine });
+			};
 
 			const granted = (request: AuthorizationRequest) => {
 				const client = clientOf(request.clientId);
@@ -138,11 +182,13 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 					}
 					return tokens.issue(held.client, held.person, held.scope);
 				}),
-				startDevice: Effect.fnUntraced(function* (clientId, asked, address) {
+				startDevice: Effect.fnUntraced(function* (clientId, asked, address, server) {
 					const client = clientOf(clientId);
 					if (client === undefined) return yield* refuse("invalid_client");
 					const scope = scopeFor(client, asked);
 					if (scope === undefined) return yield* refuse("invalid_scope");
+					if (client.kind === "machine" && !SERVER_ID.test(server ?? "")) return yield* refuse("invalid_request");
+					if (server !== undefined && directory.byId(server) !== undefined) return yield* refuse("server_id_claimed");
 					const deviceCode = newSecret();
 					const userCode = newUserCode();
 					devices.set(deviceCode, {
@@ -151,6 +197,7 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 						userCode,
 						address,
 						startedAt: Date.now(),
+						server: client.kind === "machine" ? server : undefined,
 						decision: { kind: "none" },
 						polledAt: 0,
 					});
@@ -181,8 +228,30 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 							return yield* refuse("access_denied");
 						case "approved":
 							devices.take(deviceCode);
+							if (found.server !== undefined) {
+								return yield* connectMachine(found.decision.person, found.server, undefined);
+							}
 							return tokens.issue(found.client, found.decision.person, found.scope);
 					}
+				}),
+				enroll: (person, name) => {
+					const code = randomHex(16);
+					enrollments.set(code, { person, name: name === undefined ? undefined : serverName(name) });
+					return {
+						code,
+						expiresAt: Date.now() + ENROLLMENT_MS,
+						sh: `curl -fsSL ${INSTALL_SH} | PI_ENV_CODE=${code} sh -s -- --machine --gateway ${gateway}`,
+						ps1: `& ([scriptblock]::Create((irm ${INSTALL_PS1}))) -Gateway ${gateway} -Code ${code}`,
+					};
+				},
+				redeemEnrollment: Effect.fnUntraced(function* (code, server, name) {
+					const enrollment = enrollments.get(code);
+					if (enrollment === undefined) return yield* refuse("invalid_grant");
+					const given = name === undefined ? undefined : serverName(name);
+					// The code stays good for another try when the machine's id is taken.
+					const connected = yield* connectMachine(enrollment.person, server, given ?? enrollment.name);
+					enrollments.take(code);
+					return connected;
 				}),
 			});
 		}),

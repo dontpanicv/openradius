@@ -42,6 +42,8 @@ export const Connections = remote("openradius.connections", {
 		device: method(obj({ code: str({ max: 32 }) }), union([DeviceRequest, nul()])),
 		/** Decides it; `false` when none is waiting any more. */
 		decideDevice: method(obj({ code: str({ max: 32 }), approve: bool() }), bool()),
+		/** The commands that connect a machine as this person's, once, until `expiresAt`. */
+		addMachine: method(undefined, obj({ sh: str(), ps1: str(), expiresAt: int() })),
 		revoke: method(obj({ id: str({ max: 64 }) })),
 	},
 });

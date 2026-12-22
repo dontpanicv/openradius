@@ -1,7 +1,7 @@
 import { useHold, useWatch } from "@earendil-works/chord/react";
 import { DeleteIcon, DnsIcon, LaptopMacIcon } from "@earendil-works/elanor-icons-react";
 import { Button, IconButton, Modal, SkeletonText } from "@earendil-works/elanor-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { context } from "../../../platform/web/objects.ts";
 import { linkTo } from "../../../platform/web/routes.ts";
 import { Row, Rows, Titled } from "../../../platform/web/rows.tsx";
@@ -18,8 +18,15 @@ function standing({ online, seenAt, shared, owner }: ListedServer): string {
 	return shared ? `${status} · shared by ${owner}` : status;
 }
 
-/** The lists of Pis and machines; `addressOf` says where a Pi opens. */
-export function ServersSections({ addressOf }: { addressOf: (server: ListedServer) => string }) {
+export type ServersSectionsProps = {
+	/** Where a Pi opens. */
+	readonly addressOf: (server: ListedServer) => string;
+	/** What adds a machine, under the list of them. */
+	readonly addMachine: ReactNode;
+};
+
+/** The lists of Pis and machines. */
+export function ServersSections({ addressOf, addMachine }: ServersSectionsProps) {
 	const object = useHold(Servers, {});
 	const servers = useWatch(object?.servers);
 	const [removing, setRemoving] = useState<ListedServer>();
@@ -40,7 +47,6 @@ export function ServersSections({ addressOf }: { addressOf: (server: ListedServe
 			}
 		/>
 	);
-	const machines = servers.filter(({ kind }) => kind === "machine");
 	return (
 		<>
 			<Titled title="Pis">
@@ -48,11 +54,10 @@ export function ServersSections({ addressOf }: { addressOf: (server: ListedServe
 					{servers.filter(({ kind }) => kind === "pi").map(row)}
 				</Rows>
 			</Titled>
-			{machines.length === 0 ? null : (
-				<Titled title="Machines">
-					<Rows empty="">{machines.map(row)}</Rows>
-				</Titled>
-			)}
+			<Titled title="Machines" text="Computers your Pis work on, without SSH.">
+				<Rows empty="No machine is connected.">{servers.filter(({ kind }) => kind === "machine").map(row)}</Rows>
+				{addMachine}
+			</Titled>
 			<Modal.Root open={removing !== undefined} onOpenChange={(open) => (open ? undefined : setRemoving(undefined))}>
 				<Modal.Portal>
 					<Modal.Backdrop />

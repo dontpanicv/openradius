@@ -9,6 +9,9 @@ export const HOST_PROTOCOLS = { "pi-server.host.v6": "pi", "pi-server.host.v5": 
 
 export type HostProtocol = keyof typeof HOST_PROTOCOLS;
 
+/** A Pi's channel to a machine, on the same address hosts connect to. */
+export const CLIENT_PROTOCOL = "pi-server.client.v2";
+
 export const CHANNEL_PROTOCOL = "pi-server.channel.v1";
 
 /** How many bytes a channel's sender may have on the way without credit for them. */
@@ -37,11 +40,11 @@ export type Principal =
 
 export type HeaderPairs = readonly (readonly [string, string])[];
 
-/** A channel as the relay opens it. */
+/** A channel as the relay opens it: a browser's names its request, a Pi's own to a machine only who it is. */
 export type Opening = {
 	readonly principal?: Principal;
-	readonly public_origin: string;
-	readonly request: { readonly method: string; readonly path: string; readonly headers: HeaderPairs };
+	readonly public_origin?: string;
+	readonly request?: { readonly method: string; readonly path: string; readonly headers: HeaderPairs };
 	/** The forward it is for (none: the Pi's own page). */
 	readonly forward?: string;
 };

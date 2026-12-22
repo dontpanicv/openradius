@@ -7,8 +7,8 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Context, Effect, Layer } from "effect";
 import { WebSocketServer } from "ws";
 import { Accounts, accountsFacet } from "../domains/accounts/index.ts";
+import { connectingFacet } from "../domains/connecting/index.ts";
 import { directoryFacet } from "../domains/directory/index.ts";
-import { tokensFacet } from "../domains/tokens/index.ts";
 import { viewingFacet } from "../domains/viewing/index.ts";
 import { type Caller, Server } from "../platform/chord.ts";
 import { Settings } from "../platform/settings.ts";
@@ -31,7 +31,7 @@ export class ShellApi extends Context.Service<
 			const facets = yield* Effect.all({
 				accounts: accountsFacet,
 				directory: directoryFacet,
-				tokens: tokensFacet,
+				connecting: connectingFacet,
 				viewing: viewingFacet,
 			});
 			const host = yield* Effect.acquireRelease(

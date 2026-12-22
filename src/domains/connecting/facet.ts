@@ -3,13 +3,12 @@ import { Effect } from "effect";
 import { followed } from "../../platform/changes.ts";
 import { defineFacet, personOf } from "../../platform/chord.ts";
 import { AttemptLimit } from "../../platform/limits.ts";
-import { clientOf } from "./clients.ts";
+import { clientOf, Tokens } from "../tokens/index.ts";
 import { type Connection, Connections } from "./contract.ts";
 import { SignIns } from "./sign-ins.ts";
-import { Tokens } from "./tokens.ts";
 
 /** Serves `Connections`. */
-export const tokensFacet = Effect.gen(function* () {
+export const connectingFacet = Effect.gen(function* () {
 	const tokens = yield* Tokens;
 	const signIns = yield* SignIns;
 	// A person types few codes; someone guessing them needs many.
@@ -33,6 +32,10 @@ export const tokensFacet = Effect.gen(function* () {
 				decideDevice: async ({ code, approve }) => {
 					guess();
 					return signIns.decideDevice(code, person, approve);
+				},
+				addMachine: async () => {
+					const { code: _code, ...enrollment } = signIns.enroll(person);
+					return enrollment;
 				},
 				revoke: async ({ id }) => {
 					if (tokens.grantsOf(person).some((grant) => grant.id === id)) tokens.revoke(id);

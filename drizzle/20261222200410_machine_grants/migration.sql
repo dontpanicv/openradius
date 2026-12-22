@@ -1,0 +1,1 @@
+ALTER TABLE `grant` ADD `server_id` text;

@@ -68,7 +68,8 @@ export class Views extends Context.Service<Views, ViewsShape>()("openradius/view
 
 			return Views.of({
 				open: ({ person, means }, row, path) => {
-					if (!directory.mayOpen(person, row)) return undefined;
+					// A machine has no page of its own.
+					if (row.kind !== "pi" || !directory.mayOpen(person, row)) return undefined;
 					const url = new URL("/__grant", originOf(settings, row.label));
 					const token = newSecret();
 					grants.set(token, { person, means, host: url.host, server: row.id });

@@ -220,3 +220,43 @@ function ask(path: string, name: string, args: unknown): Promise<unknown> {
 		});
 	});
 }
+
+export type TestMachine = {
+	readonly home: string;
+	/** Runs one of pi-env's commands on this machine's agent; what it printed. */
+	readonly piEnv: (...args: string[]) => Promise<string>;
+	readonly start: () => void;
+	readonly stop: () => Promise<void>;
+};
+
+const PI_ENV = `node_modules/@earendil-works/pi-env/bin/pi-env-${process.platform}-${process.arch}/pi-env`;
+
+/**
+ * Enrolls a real machine agent named `name`, its files and home in a folder of its own, and runs it: no service is
+ * installed. With `code`, or without one by asking: `approve` gets what it tells the person.
+ */
+export async function startMachine(
+	cleanup: Cleanup,
+	server: TestServer,
+	name: string,
+	by: { readonly code: string } | { readonly approve: (told: string) => Promise<void> },
+): Promise<TestMachine> {
+	const home = temporary(cleanup);
+	const at = ["--state", join(home, "state")];
+	// Its home is the test's own too: a session it runs is a login shell.
+	const env = { PATH: process.env.PATH, HOME: home, SHELL: "/bin/sh", LANG: "en_US.UTF-8" };
+	const piEnv = async (...args: string[]) => (await run(PI_ENV, [...args, ...at], { env })).stdout;
+	const enroll = ["enroll", "--gateway", server.gateway, "--name", name];
+	if ("code" in by) await piEnv(...enroll, "--code", by.code);
+	else {
+		const asking = new Program(() => spawn(PI_ENV, [...enroll, ...at], { env }));
+		asking.start();
+		cleanup.add(() => asking.stop());
+		await by.approve(await eventually("pi-env asks", async () => /\b[A-Z]{4}-[A-Z]{4}\b/.exec(asking.output)?.[0]));
+		await eventually("pi-env is enrolled", async () => asking.output.includes('"server_id"'));
+	}
+	const program = new Program(() => spawn(PI_ENV, ["agent", ...at], { env }));
+	cleanup.add(() => program.stop());
+	program.start();
+	return { home, piEnv, start: () => program.start(), stop: () => program.stop() };
+}
