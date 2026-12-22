@@ -104,7 +104,8 @@ describe("a Pi in a browser", () => {
 	it("is signed out and gone from the list once it is removed", async () => {
 		await me.page.setViewportSize({ width: 1280, height: 800 });
 		await me.page.getByRole("button", { name: "Sign in with a passkey" }).click();
-		await me.page.getByRole("button", { name: /^Remove (?!Mac)/ }).click();
+		const row = me.page.getByRole("listitem").filter({ has: me.page.locator("a[href^='/pi/']") });
+		await row.getByRole("button", { name: /^Remove/ }).click();
 		await me.page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
 		await me.page.getByText("No Pi is connected yet").waitFor();
 		// It learns so from its next request: Pi Roam asks for a new sign-in only once its old token has run out.
