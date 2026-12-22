@@ -5,7 +5,7 @@
 // When the Pi says it admitted a nobody (`x-radius-admit`), they become a guest with a cookie of 30 days, moved on while
 // it is used. A guest counts only while the Pi's reports name them.
 
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schedule } from "effect";
 import { Database } from "../../platform/database.ts";
 import { ExpiringMap } from "../../platform/limits.ts";
@@ -20,7 +20,13 @@ import { guest } from "./schema.ts";
 export type Joiner =
 	{ readonly kind: "nobody" } | { readonly kind: "person"; readonly person: string; readonly session: string };
 
-type Pass = { readonly host: string; readonly server: string; readonly joiner: Joiner };
+type Pass = {
+	readonly host: string;
+	readonly server: string;
+	readonly joiner: Joiner;
+	/** How many guests it made. */
+	made: number;
+};
 
 /** A guest as their cookie shows them. */
 export type Guest = typeof guest.$inferSelect;
@@ -33,6 +39,12 @@ export const GUEST_MS = 30 * DAY;
 /** How long a new guest counts without a report that names them: one on its way may not know them yet. */
 const UNREPORTED_MS = 30_000;
 
+/** How many guests one pass makes: one, and more when the answer with the cookie was lost. */
+const GUESTS_PER_PASS = 3;
+
+/** A guest nobody named and nobody used for this long is forgotten. */
+const UNUSED_MS = 60 * 60_000;
+
 type GuestsShape = {
 	/** An address that takes `joiner` to server `row`'s invite page at `path`, once. */
 	readonly invite: (joiner: Joiner, row: ServerRow, path: string) => string;
@@ -40,8 +52,8 @@ type GuestsShape = {
 	readonly exchange: (token: string, host: string) => string | undefined;
 	/** The pass `cookie` is at `host`, while it stands. */
 	readonly pass: (cookie: string, host: string) => Pass | undefined;
-	/** Server `server` admitted `id` at `host`: their cookie. */
-	readonly admit: (id: string, server: string, host: string) => string;
+	/** The Pi admitted `id`, who came with `pass`: their cookie (`undefined`: the pass made enough guests). */
+	readonly admit: (id: string, pass: Pass) => string | undefined;
 	/** The guest `cookie` is at `host`; whether they still count is `stands`. */
 	readonly find: (cookie: string, host: string) => Guest | undefined;
 	readonly stands: (of: Guest) => boolean;
@@ -69,16 +81,26 @@ export class Guests extends Context.Service<Guests, GuestsShape>()("openradius/v
 			});
 			yield* Effect.addFinalizer(() => Effect.sync(stop));
 
-			yield* Effect.sync(() => db.delete(guest).where(lt(guest.expiresAt, Date.now())).run()).pipe(
-				Effect.repeat(Schedule.spaced("1 hour")),
-				Effect.forkScoped,
-			);
+			const sweep = () => {
+				const now = Date.now();
+				db.delete(guest).where(lt(guest.expiresAt, now)).run();
+				for (const [id, { until }] of unreported) if (until < now) unreported.delete(id);
+				// One who was here for longer stays, so they are told that their access ended.
+				const unused = and(
+					lt(guest.createdAt, now - UNUSED_MS),
+					eq(guest.expiresAt, sql`${guest.createdAt} + ${GUEST_MS}`),
+				);
+				for (const { id, serverId } of db.select().from(guest).where(unused).all()) {
+					if (!directory.admits(serverId, id)) db.delete(guest).where(eq(guest.id, id)).run();
+				}
+			};
+			yield* Effect.sync(sweep).pipe(Effect.repeat(Schedule.spaced("1 hour")), Effect.forkScoped);
 
 			return Guests.of({
 				invite: (joiner, row, path) => {
 					const url = new URL("/__join-link", originOf(settings, row.label));
 					const token = newSecret();
-					links.set(token, { host: url.host, server: row.id, joiner });
+					links.set(token, { host: url.host, server: row.id, joiner, made: 0 });
 					url.searchParams.set("token", token);
 					url.searchParams.set("path", path);
 					return url.href;
@@ -96,7 +118,9 @@ export class Guests extends Context.Service<Guests, GuestsShape>()("openradius/v
 					const { joiner } = found;
 					return joiner.kind === "nobody" || accounts.sessionStands(joiner.session) ? found : undefined;
 				},
-				admit: (id, server, host) => {
+				admit: (id, pass) => {
+					if (++pass.made > GUESTS_PER_PASS) return undefined;
+					const { server, host } = pass;
 					const cookie = newSecret();
 					const now = Date.now();
 					db.insert(guest)

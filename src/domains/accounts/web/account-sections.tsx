@@ -73,6 +73,7 @@ export function AddDeviceSection() {
 }
 
 export async function signOut(): Promise<void> {
-	await authClient.signOut();
+	const { error } = await authClient.signOut();
+	if (error) throw new Error(error.message);
 	location.replace("/");
 }

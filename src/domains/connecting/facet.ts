@@ -13,6 +13,7 @@ export const connectingFacet = Effect.gen(function* () {
 	const signIns = yield* SignIns;
 	// A person types few codes; someone guessing them needs many.
 	const guesses = new AttemptLimit(20, 10 * 60_000);
+	const enrollments = new AttemptLimit(30, 10 * 60_000);
 	return defineFacet((host) => {
 		host.serve(Connections, (_params, caller, self) => {
 			const person = personOf(caller).id;
@@ -34,6 +35,7 @@ export const connectingFacet = Effect.gen(function* () {
 					return signIns.decideDevice(code, person, approve);
 				},
 				addMachine: async () => {
+					if (enrollments.take(person) > 0) throw invalid("args", "Too many codes. Try again in a few minutes.");
 					const { code: _code, ...enrollment } = signIns.enroll(person);
 					return enrollment;
 				},

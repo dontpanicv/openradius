@@ -64,7 +64,7 @@ export function readSettings(env: Environment): SettingsShape {
 			maxBytes: positive(env.OPENRADIUS_BACKUPS_MAX_GB || "50", "OPENRADIUS_BACKUPS_MAX_GB") * 1024 ** 3,
 		},
 		// For the tests, which can't wait an hour for a refresh.
-		accessSeconds: Number(env.OPENRADIUS_TEST_ACCESS_SECONDS || 60 * 60),
+		accessSeconds: positive(env.OPENRADIUS_TEST_ACCESS_SECONDS || "3600", "OPENRADIUS_TEST_ACCESS_SECONDS"),
 	};
 }
 

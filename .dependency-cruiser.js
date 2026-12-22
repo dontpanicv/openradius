@@ -43,7 +43,7 @@ export default {
 			from: { path: "(^|/)web(/|\\.ts$)" },
 			to: {
 				path: "^src/",
-				pathNot: ["(^|/)web(/|\\.ts$)", "/contract\\.ts$", "^src/platform/chord\\.ts$"],
+				pathNot: ["(^|/)web(/|\\.ts$)", "/contract\\.ts$", "^src/platform/(chord|route)\\.ts$"],
 				dependencyTypesNot: ["type-only"],
 			},
 		},

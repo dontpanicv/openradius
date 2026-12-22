@@ -1,14 +1,14 @@
 // Who the people of this server are. Better Auth signs them in (`auth.ts`); this is what the other domains ask.
 
-import { eq } from "drizzle-orm";
+import { and, eq, like, lt } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { Changes } from "../../platform/changes.ts";
+import { Changes, tellAll } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
 import { newId, newSecret } from "../../platform/random.ts";
 import { Settings } from "../../platform/settings.ts";
 import { type Auth, makeAuth } from "./auth.ts";
 import { installation, session, user, verification } from "./schema.ts";
-import { linkIdentifier, type NewAccount } from "./sign-in-link.ts";
+import { LINK_PREFIX, linkIdentifier, type NewAccount } from "./sign-in-link.ts";
 
 /** Someone with an account. */
 export type Person = { readonly id: string; readonly name: string; readonly owner: boolean };
@@ -60,6 +60,12 @@ export class Accounts extends Context.Service<Accounts, AccountsShape>()("openra
 			const link = (value: string) => {
 				const token = newSecret();
 				const at = new Date();
+				db.delete(verification).where(lt(verification.expiresAt, at)).run();
+				// A person has one link at a time: making another ends the one before. New people's are each someone else's.
+				if (value !== ("new-member" satisfies NewAccount)) {
+					const same = and(eq(verification.value, value), like(verification.identifier, `${LINK_PREFIX}%`));
+					db.delete(verification).where(same).run();
+				}
 				db.insert(verification)
 					.values({
 						id: newId("lnk"),
@@ -99,7 +105,7 @@ export class Accounts extends Context.Service<Accounts, AccountsShape>()("openra
 					return id;
 				},
 				sessionEnded: (ended) => {
-					for (const listener of sessionListeners) listener(ended);
+					tellAll(sessionListeners, ended);
 				},
 			});
 
@@ -119,11 +125,13 @@ export class Accounts extends Context.Service<Accounts, AccountsShape>()("openra
 				signInLink: (person = ownerId()) => link(person ?? ("new-owner" satisfies NewAccount)),
 				memberLink: () => link("new-member" satisfies NewAccount),
 				remove: (person) => {
-					if (person === ownerId()) return;
-					for (const listener of removeListeners) listener(person);
+					// Listeners get ids that are accounts', never whatever was asked: some name files by them.
+					const known = db.select({ id: user.id }).from(user).where(eq(user.id, person)).get();
+					if (known === undefined || person === ownerId()) return;
+					tellAll(removeListeners, person);
 					const sessions = db.select({ id: session.id }).from(session).where(eq(session.userId, person)).all();
 					db.delete(user).where(eq(user.id, person)).run();
-					for (const { id } of sessions) for (const listener of sessionListeners) listener(id);
+					for (const { id } of sessions) tellAll(sessionListeners, id);
 					changes.tell();
 				},
 				onRemove: (listener) => void removeListeners.push(listener),

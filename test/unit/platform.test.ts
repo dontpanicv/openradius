@@ -1,9 +1,14 @@
+import { request as httpRequest } from "node:http";
 import { describe, expect, it } from "vitest";
+import { Accounts } from "../../src/domains/accounts/index.ts";
 import { isLoopbackRedirect } from "../../src/domains/tokens/clients.ts";
+import { Changes } from "../../src/platform/changes.ts";
 import { AttemptLimit, ExpiringMap } from "../../src/platform/limits.ts";
 import { newUserCode, normalUserCode } from "../../src/platform/random.ts";
 import { safeRoute } from "../../src/platform/route.ts";
 import { readSettings } from "../../src/platform/settings.ts";
+import { startApp } from "../support/app.ts";
+import { send } from "../support/http.ts";
 
 const GOOD = {
 	OPENRADIUS_GATEWAY: "https://radius.example.com",
@@ -75,4 +80,61 @@ it("a typed code is read however it is typed", () => {
 	const code = newUserCode();
 	expect(normalUserCode(` ${code.toLowerCase().replace("-", " ")} `)).toBe(code);
 	expect(normalUserCode("AAAA-AAAA")).toBeUndefined();
+});
+
+describe("telling listeners", () => {
+	it("goes on past one that fails", () => {
+		const changes = new Changes();
+		const told: string[] = [];
+		changes.listen(() => told.push("one"));
+		changes.listen(() => {
+			throw new Error("broken");
+		});
+		changes.listen(() => told.push("three"));
+		changes.tell();
+		expect(told).toEqual(["one", "three"]);
+	});
+});
+
+describe("a request's body", () => {
+	it("is refused as soon as it is too long, also when its length isn't said", async () => {
+		const app = await startApp();
+		const status = await new Promise<number | undefined>((resolve, reject) => {
+			const headers = { host: new URL(app.gateway).host, "content-type": "application/x-www-form-urlencoded" };
+			const options = { host: "127.0.0.1", port: app.port, method: "POST", path: "/v1/oauth/token", headers };
+			const request = httpRequest(options, (response) => {
+				clearInterval(timer);
+				request.destroy();
+				resolve(response.statusCode);
+			});
+			// It never ends: only a limit on what came so far answers it.
+			const timer = setInterval(() => request.write(Buffer.alloc(256 * 1024, "a")), 5);
+			request.on("error", (error: NodeJS.ErrnoException) => (error.code === "EPIPE" ? undefined : reject(error)));
+		});
+		expect(status).toBe(413);
+		await app.stop();
+	});
+});
+
+describe("a sign-in link", () => {
+	it("is a person's only one, and a new person's stay beside each other", async () => {
+		const app = await startApp();
+		const accounts = app.get(Accounts);
+		const works = async (link: string) => {
+			const headers = { "content-type": "application/json", origin: app.shell };
+			const body = Buffer.from(JSON.stringify({ token: link.split("#")[1] }));
+			const answer = await send(app, app.shell, {
+				method: "POST",
+				path: "/api/auth/sign-in-link/check",
+				headers,
+				body,
+			});
+			return answer.statusCode === 200;
+		};
+		const ann = app.person("ann");
+		const [old, now] = [accounts.signInLink(ann), accounts.signInLink(ann)];
+		const [one, two] = [accounts.memberLink(), accounts.memberLink()];
+		expect(await Promise.all([old, now, one, two].map(works))).toEqual([false, true, true, true]);
+		await app.stop();
+	});
 });

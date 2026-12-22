@@ -1,8 +1,8 @@
 // The origins artifacts are shown on, `art--<id>` under the tunnel's name: apart from the web app, from every Pi and
 // from each other, since what they run was written by an agent.
 //
-// They hold no cookies and answer to none. The web app opens one in a frame with a ticket, which lasts a minute; the
-// answer is sandboxed, so its scripts have no origin at all, and reach nothing but files that anyone may load.
+// They hold no cookies and answer to none. The web app opens one in a frame with a ticket, good once and for a minute;
+// the answer is sandboxed, so its scripts have no origin at all, and reach nothing but files that anyone may load.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ const TICKET_MS = 60_000;
 type Ticket = { readonly person: string; readonly id: string; readonly version: number | undefined };
 
 type PagesShape = {
-	/** An address that shows `person` an artifact for a minute; `undefined` when they may not see it. */
+	/** An address that shows `person` an artifact once, within a minute; `undefined` when they may not see it. */
 	readonly open: (person: string, id: string, version?: number) => string | undefined;
 	/** The artifact whose origin `host` is. */
 	readonly artifactAt: (host: string) => string | undefined;
@@ -75,7 +75,7 @@ export class ArtifactPages extends Context.Service<ArtifactPages, PagesShape>()(
 				request: (request, response, id) => {
 					if (request.method !== "GET" && request.method !== "HEAD") return void response.writeHead(405).end();
 					const { pathname, searchParams } = new URL(request.url ?? "/", "http://artifact");
-					const ticket = pathname === "/" ? tickets.get(searchParams.get("ticket") ?? "") : undefined;
+					const ticket = pathname === "/" ? tickets.take(searchParams.get("ticket") ?? "") : undefined;
 					const found = ticket?.id === id ? artifacts.read(ticket.person, id, ticket.version) : undefined;
 					if (found === undefined) {
 						// Someone at this address by itself: the web app shows it to them, if they may see it.

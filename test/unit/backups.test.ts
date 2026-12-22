@@ -1,7 +1,7 @@
 // The routes Pis back up through: the rules of a session's history, whose it is, and how much fits.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -154,5 +154,14 @@ describe("a session's backup", () => {
 		expect(readdirSync(folder)).toEqual(["s"]);
 		app.get(Accounts).remove(dan);
 		await eventually("they are gone", async () => !existsSync(folder));
+	});
+
+	it("goes with nobody who has no account, whatever they are called", async () => {
+		const beside = join(app.data, "beside");
+		mkdirSync(beside);
+		for (const id of ["../../beside", "../beside", "..", "", "."]) app.get(Accounts).remove(id);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(existsSync(beside)).toBe(true);
+		expect(existsSync(join(app.data, "backups", ann))).toBe(true);
 	});
 });

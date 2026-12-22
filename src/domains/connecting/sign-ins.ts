@@ -50,7 +50,7 @@ type Device = {
 export type DeviceRequest = Pick<Device, "address" | "startedAt"> & { readonly kind: Client["kind"] };
 
 /** A person's leave for one new machine. */
-type Enrollment = { readonly person: string; readonly name: string | undefined };
+type Enrollment = { readonly person: string; readonly grant: string | undefined; readonly name: string | undefined };
 
 /** What a sign-in answers: tokens, and for a machine what it is here. */
 export type Connected = TokenSet & { readonly machine?: ServerRow };
@@ -95,10 +95,14 @@ type SignInsShape = {
 	readonly device: (typed: string) => DeviceRequest | undefined;
 	readonly decideDevice: (typed: string, person: string, approve: boolean) => boolean;
 	readonly redeemDevice: (deviceCode: string, client: string) => Effect.Effect<Connected, Refusal>;
-	/** A code that connects one machine as `person`'s, with the commands that install its agent. */
+	/**
+	 * A code that connects one machine as `person`'s, with the commands that install its agent. One a Pi asked for is
+	 * good while the Pi's `grant` stands.
+	 */
 	readonly enroll: (
 		person: string,
 		name?: string,
+		grant?: string,
 	) => {
 		readonly code: string;
 		readonly expiresAt: number;
@@ -122,11 +126,11 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 			const enrollments = new ExpiringMap<Enrollment>(ENROLLMENT_MS, 1_000);
 
 			/** Registers machine `id` as `person`'s, with tokens for it alone. */
-			const connectMachine = (person: string, id: string, name: string | undefined) => {
+			const connectMachine = (person: string, id: string, scope: string, name: string | undefined) => {
 				const client = clientOf("pi-env")!;
 				if (!SERVER_ID.test(id)) return Effect.fail(refuse("invalid_request"));
 				if (directory.byId(id) !== undefined) return Effect.fail(refuse("server_id_claimed"));
-				const { grant, ...issued } = tokens.issue(client, person, "host offline_access", id);
+				const { grant, ...issued } = tokens.issue(client, person, scope, id);
 				const machine = directory.arrive({ id, kind: "env", person, grant, name });
 				if (typeof machine === "string") {
 					tokens.revoke(grant);
@@ -139,6 +143,8 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 				const client = clientOf(request.clientId);
 				const scope = client && scopeFor(client, request.scope);
 				const fits =
+					// A machine names itself as it signs in, by a code: this way it would get tokens good for any machine.
+					client?.kind === "pi" &&
 					request.responseType === "code" &&
 					request.challengeMethod === "S256" &&
 					/^[\w-]{43}$/.test(request.challenge) &&
@@ -229,14 +235,14 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 						case "approved":
 							devices.take(deviceCode);
 							if (found.server !== undefined) {
-								return yield* connectMachine(found.decision.person, found.server, undefined);
+								return yield* connectMachine(found.decision.person, found.server, found.scope, undefined);
 							}
 							return tokens.issue(found.client, found.decision.person, found.scope);
 					}
 				}),
-				enroll: (person, name) => {
+				enroll: (person, name, grant) => {
 					const code = randomHex(16);
-					enrollments.set(code, { person, name: name === undefined ? undefined : serverName(name) });
+					enrollments.set(code, { person, grant, name: name === undefined ? undefined : serverName(name) });
 					return {
 						code,
 						expiresAt: Date.now() + ENROLLMENT_MS,
@@ -247,9 +253,17 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 				redeemEnrollment: Effect.fnUntraced(function* (code, server, name) {
 					const enrollment = enrollments.get(code);
 					if (enrollment === undefined) return yield* refuse("invalid_grant");
+					// A Pi that was signed out leaves no way in behind.
+					const { grant } = enrollment;
+					if (grant !== undefined && !tokens.stands(grant)) return yield* refuse("invalid_grant");
 					const given = name === undefined ? undefined : serverName(name);
 					// The code stays good for another try when the machine's id is taken.
-					const connected = yield* connectMachine(enrollment.person, server, given ?? enrollment.name);
+					const connected = yield* connectMachine(
+						enrollment.person,
+						server,
+						"host offline_access",
+						given ?? enrollment.name,
+					);
 					enrollments.take(code);
 					return connected;
 				}),

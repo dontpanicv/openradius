@@ -14,11 +14,14 @@ export const isJoinPath = (path: string) => path.startsWith("/j/");
 export function JoinPage() {
 	const [, handle = "", token = ""] = JOIN_PATH.exec(location.pathname) ?? [];
 	const [info, setInfo] = useState<JoinInfo>();
-	const look = useCallback(async () => {
-		const answer = await fetch(`/api/join/${handle || "-"}`);
-		setInfo((await answer.json()) as JoinInfo);
-	}, [handle]);
-	useEffect(() => void look().catch(console.error), [look]);
+	const { run: look, failed } = useAction(
+		useCallback(async () => {
+			const answer = await fetch(`/api/join/${handle || "-"}`);
+			if (!answer.ok) throw new Error(`refused with ${answer.status}`);
+			setInfo((await answer.json()) as JoinInfo);
+		}, [handle]),
+	);
+	useEffect(() => void look(), [look]);
 	const enter = useAction(
 		useCallback(
 			async (as: "guest" | "account") => {
@@ -39,6 +42,13 @@ export function JoinPage() {
 		}, [enter.run]),
 	);
 
+	if (info === undefined && failed) {
+		return (
+			<Centered title="This server did not answer" text="Wait a minute, then try again.">
+				<Button onClick={() => void look()}>Try again</Button>
+			</Centered>
+		);
+	}
 	if (info === undefined) {
 		return (
 			<Centered title="One moment…">

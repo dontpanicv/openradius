@@ -61,7 +61,7 @@ export const joinRoutes = Layer.unwrap(
 			if (request.headers.origin !== shell) return yield* new Refusal({ status: 403, error: "foreign_origin" });
 			const { token, as } = yield* jsonBody(Choice);
 			const prefix = link?.facts.joinPrefix;
-			if (row === undefined || prefix === undefined) return yield* new Refusal({ status: 404, error: "not_found" });
+			if (row?.kind !== "pi" || prefix === undefined) return yield* new Refusal({ status: 404, error: "not_found" });
 			if (as === "account" && signedIn === undefined) {
 				return yield* new Refusal({ status: 401, error: "not_signed_in" });
 			}

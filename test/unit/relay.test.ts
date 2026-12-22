@@ -434,6 +434,20 @@ describe("an invite link's pass", () => {
 		expect((await send(app, elsewhere.origin, { headers })).statusCode).toBe(302);
 	});
 
+	it("makes a few guests at most", async () => {
+		const { host, origin, pass } = await onTheWay();
+		const cookies: (string | undefined)[] = [];
+		for (let seen = 0; seen < 5; seen++) {
+			const answer = send(app, origin, { method: "POST", path: PREFIX, headers: { cookie: pass, origin } });
+			const { connection_id: id, principal } = await host.opened(seen);
+			const headers = [["x-radius-admit", (principal as { id: string }).id]];
+			host.say({ type: "response", connection_id: id, status: 200, headers });
+			host.send(id, "end");
+			cookies.push((await answer).headers["set-cookie"]?.[0]);
+		}
+		expect(cookies.map((cookie) => cookie !== undefined)).toEqual([true, true, true, false, false]);
+	});
+
 	it("is given to the shell's own page alone", async () => {
 		const { enter, origin, api } = await onTheWay();
 		expect((await enter({ origin })).statusCode).toBe(403);
@@ -492,6 +506,8 @@ describe("a host", () => {
 		expect(await ScriptedHost.connect(app, theirs, { server, query: { replace: "1" } })).toBe(403);
 		const machine = app.tokens(ann, "pi-env").access;
 		expect(await ScriptedHost.connect(app, machine)).toBe(403);
+		// A machine's token without a machine's name would be good for each of the person's.
+		expect(await ScriptedHost.connect(app, machine, { protocol: "pi-server.host.v5" })).toBe(403);
 		expect(await ScriptedHost.connect(app, "nonsense")).toBe(401);
 	});
 

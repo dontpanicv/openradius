@@ -1,7 +1,7 @@
 // The web app: which page an address is, and what each is made of.
 
 import { useHold, useWatch } from "@earendil-works/chord/react";
-import { Button, Container, Page, PageHeader } from "@earendil-works/elanor-react";
+import { Button, Container, Page, PageHeader, Text } from "@earendil-works/elanor-react";
 import { useCallback, useMemo } from "react";
 import { Account } from "../../domains/accounts/contract.ts";
 import { AddDeviceSection, PasskeysSection, PeopleSection, signOut } from "../../domains/accounts/web.ts";
@@ -12,6 +12,7 @@ import type { ListedServer } from "../../domains/directory/contract.ts";
 import { ServersSections, useServers } from "../../domains/directory/web.ts";
 import { ForwardPage, PiPage } from "../../domains/viewing/web.ts";
 import { Centered } from "../../platform/web/centered.tsx";
+import { useAction } from "../../platform/web/objects.ts";
 import { linkTo, usePath } from "../../platform/web/routes.ts";
 import styles from "./app.module.css";
 
@@ -61,6 +62,7 @@ export function App() {
 
 function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: (server: ListedServer) => string }) {
 	const { servers, addressOf } = props;
+	const leave = useAction(signOut);
 	const listed = useMemo(() => new Set((servers ?? []).map(({ connection }) => connection)), [servers]);
 	return (
 		<Container render={<main />} className={styles.home}>
@@ -69,11 +71,12 @@ function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: 
 					<PageHeader.Row>
 						<PageHeader.Title level={1}>OpenRadius</PageHeader.Title>
 						<PageHeader.Actions>
-							<Button hierarchy="secondary" onClick={() => void signOut()}>
+							<Button hierarchy="secondary" pending={leave.pending} onClick={() => void leave.run()}>
 								Sign out
 							</Button>
 						</PageHeader.Actions>
 					</PageHeader.Row>
+					{leave.failed ? <Text role="alert">You are still signed in: that did not work. Try again.</Text> : null}
 				</PageHeader.Root>
 				<ServersSections addressOf={addressOf} addMachine={<AddMachine />} />
 				{servers === undefined ? null : <OtherConnectionsSection listed={listed} />}

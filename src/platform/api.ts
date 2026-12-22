@@ -1,7 +1,7 @@
 // What the gateway's routes share: JSON answers, refusals, bounded bodies checked by a schema, the caller's address.
 
 import type { IncomingMessage } from "node:http";
-import { Data, Effect, Schema } from "effect";
+import { Data, Effect, Schema, Stream } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 /** A request refused with `status` and an error code the clients know. */
@@ -36,14 +36,28 @@ export const answered = <R>(
 /** The most bytes a request body to the API has: an access report of 10,000 admissions fits. */
 const BODY_MAX = 1024 * 1024;
 
+/** How long a request's body may take to come. */
+const BODY_TIME = "30 seconds";
+
+/** The request's body as text: refused as soon as it is too long, however it is sent, and when it doesn't come. */
 const readBody = Effect.gen(function* () {
 	const request = yield* HttpServerRequest.HttpServerRequest;
-	if (Number(request.headers["content-length"] ?? 0) > BODY_MAX) {
-		return yield* new Refusal({ status: 413, error: "body_too_large" });
-	}
-	const text = yield* request.text.pipe(Effect.mapError(() => new Refusal({ status: 400, error: "invalid_request" })));
-	if (text.length > BODY_MAX) return yield* new Refusal({ status: 413, error: "body_too_large" });
-	return text;
+	const [chunks, tooLarge]: [Uint8Array[], Refusal] = [[], new Refusal({ status: 413, error: "body_too_large" })];
+	let size = 0;
+	yield* request.stream.pipe(
+		Stream.mapError(() => new Refusal({ status: 400, error: "invalid_request" })),
+		Stream.runForEach((chunk) => {
+			size += chunk.byteLength;
+			if (size > BODY_MAX) return Effect.fail(tooLarge);
+			chunks.push(chunk);
+			return Effect.void;
+		}),
+		Effect.timeoutOrElse({
+			duration: BODY_TIME,
+			orElse: () => Effect.fail(new Refusal({ status: 408, error: "body_timeout" })),
+		}),
+	);
+	return Buffer.concat(chunks).toString("utf8");
 });
 
 /** The request's JSON body, checked against `schema`. */

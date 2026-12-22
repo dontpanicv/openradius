@@ -121,9 +121,10 @@ export const connectingRoutes = Layer.unwrap(
 		});
 
 		const enroll = Effect.gen(function* () {
-			const { person } = yield* authenticated;
+			yield* limited(deviceLimit);
+			const { person, grant } = yield* authenticated;
 			const { name } = yield* jsonBody(EnrollmentBody);
-			const { code, expiresAt, sh, ps1 } = signIns.enroll(person, name);
+			const { code, expiresAt, sh, ps1 } = signIns.enroll(person, name, grant);
 			const expires = new Date(expiresAt).toISOString();
 			return json({ code, expires_at: expires, gateway: settings.gateway, install: { sh, ps1 } }, 201);
 		});

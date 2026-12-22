@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Tokens } from "../../src/domains/tokens/index.ts";
-import { accessToken } from "../../src/domains/tokens/schema.ts";
+import { accessToken, refreshToken } from "../../src/domains/tokens/schema.ts";
 import { Database } from "../../src/platform/database.ts";
 import { hashOf } from "../../src/platform/random.ts";
 import { type App, startApp } from "../support/app.ts";
@@ -25,6 +25,15 @@ describe("refresh tokens", () => {
 		const second = refresh(first.refresh)!;
 		expect(bearer(second.access)?.person).toBe(ann);
 		expect(refresh(second.refresh)).toBeDefined();
+	});
+
+	it("have a few answers at most, however often one is asked again", () => {
+		const first = app.tokens(app.person("many"));
+		for (let more = 0; more < 50; more++) refresh(first.refresh);
+		const given = eq(refreshToken.parent, hashOf(first.refresh));
+		expect(app.get(Database).select().from(refreshToken).where(given).all().length).toBeLessThanOrEqual(4);
+		// The newest is the one its client goes on with.
+		expect(bearer(refresh(first.refresh)!.access)).toBeDefined();
 	});
 
 	it("are answered again when the answer was lost", () => {

@@ -6,21 +6,24 @@ export type Client = {
 	/** What the approval page calls it. */
 	readonly kind: "pi" | "machine";
 	readonly scopes: ReadonlySet<string>;
+	/** The one without which it can do nothing here: a sign-in has to name it. */
+	readonly scope: string;
 };
 
 const CLIENTS: readonly Client[] = [
-	{ id: "pi-gateway", kind: "pi", scopes: new Set(["gateway", "offline_access"]) },
-	{ id: "pi-env", kind: "machine", scopes: new Set(["host", "offline_access"]) },
+	{ id: "pi-gateway", kind: "pi", scope: "gateway", scopes: new Set(["gateway", "offline_access"]) },
+	{ id: "pi-env", kind: "machine", scope: "host", scopes: new Set(["host", "offline_access"]) },
 ];
 
 export function clientOf(id: string): Client | undefined {
 	return CLIENTS.find((client) => client.id === id);
 }
 
-/** `asked` when `client` may have all of it. */
+/** `asked` when `client` may have all of it, and it has what the client is for: a grant is all or nothing here. */
 export function scopeFor(client: Client, asked: string): string | undefined {
 	const scopes = asked.split(" ").filter((scope) => scope !== "");
-	return scopes.length > 0 && scopes.every((scope) => client.scopes.has(scope)) ? scopes.join(" ") : undefined;
+	const fits = scopes.includes(client.scope) && scopes.every((scope) => client.scopes.has(scope));
+	return fits ? scopes.join(" ") : undefined;
 }
 
 /**

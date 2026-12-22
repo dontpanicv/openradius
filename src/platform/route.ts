@@ -1,6 +1,7 @@
 // A Pi's route as addresses carry it, shared by the server and the web app.
 
-const ROUTE_MAX = 4096;
+/** As long as the relay takes one. */
+export const ROUTE_MAX = 8192;
 
 /**
  * `route` when it is a path (with its query) that stays on the origin it is opened on: one leading `/`, nothing a

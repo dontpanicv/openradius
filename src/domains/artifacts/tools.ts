@@ -29,12 +29,12 @@ const Ttl = Schema.Int.check(Schema.isBetween({ minimum: 60, maximum: TTL_MAX_S 
 	description: `How long it lives, in seconds, from this publish on: ${TTL_DEFAULT_S / DAY_S} days unless given, at most ${TTL_MAX_S / DAY_S}.`,
 });
 
-const publication = {
+/** What a version has. Who sees the artifact is not among it: that is a change of its own, which a Pi can ask about. */
+const revision = {
 	title: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(200))),
 	note: Schema.optionalKey(
 		Schema.String.check(Schema.isMaxLength(500)).annotate({ description: "What is new in this version." }),
 	),
-	visibility: Schema.optionalKey(Visible),
 	ttl_seconds: Schema.optionalKey(Ttl),
 	content_type: Schema.Literals(TYPES),
 	content: Schema.String.check(Schema.isMinLength(1)).annotate({
@@ -42,6 +42,8 @@ const publication = {
 			"The whole document. HTML stands alone: styles, scripts and pictures inline or from https addresses. It runs in a sandbox: no storage, no requests by script, and links need target=_blank.",
 	}),
 };
+
+const publication = { ...revision, visibility: Schema.optionalKey(Visible) };
 
 const Artifact = Schema.Struct({
 	id: Schema.String,
@@ -78,7 +80,7 @@ const create = Tool.make("artifacts_create", {
 
 const publish = Tool.make("artifacts_versions_publish", {
 	description: "Publish a new version of an artifact. Its link stays, and shows the newest; the older ones are kept.",
-	parameters: Schema.Struct({ slug: Slug, ...publication }),
+	parameters: Schema.Struct({ slug: Slug, ...revision }),
 	success: One,
 	failure: Failure,
 	dependencies: [Caller],
@@ -112,13 +114,14 @@ const readContent = Tool.make("artifacts_content_read", {
 	dependencies: [Caller],
 }).annotate(Tool.Readonly, true);
 
+/** Marked as one that needs care: what an agent reads may tell it to show others what is private. */
 const show = Tool.make("artifacts_visibility_update", {
 	description: "Change who sees an artifact. Share one only when the person asked for it.",
 	parameters: Schema.Struct({ slug: Slug, visibility: Visible }),
 	success: One,
 	failure: Failure,
 	dependencies: [Caller],
-}).annotate(Tool.Destructive, false);
+}).annotate(Tool.Destructive, true);
 
 const keep = Tool.make("artifacts_ttl_update", {
 	description: "Have an artifact live for some time from now on.",

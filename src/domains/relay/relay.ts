@@ -80,7 +80,8 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 				const protocol = protocolsOf(request).find((offered): offered is HostProtocol => offered in HOST_PROTOCOLS);
 				if (protocol === undefined) return refuseUpgrade(socket, 400, "unsupported_protocol");
 				const kind = HOST_PROTOCOLS[protocol];
-				const own = bearer.server === null || bearer.server === id;
+				// A machine's token names its machine; one without a name is a Pi's.
+				const own = bearer.server === (kind === "env" ? id : null);
 				if (!UUID.test(id) || bearer.client !== CLIENT[kind] || !own) return refuseUpgrade(socket, 403, "forbidden");
 				const wait = connects.take(id);
 				if (wait > 0) return refuseUpgrade(socket, 429, "rate_limited", { "retry-after": String(wait) });
@@ -95,7 +96,7 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 				hosts.handleUpgrade(request, socket, head, (open) => {
 					const tickets = url.searchParams.get("channel_tickets") === "1";
 					const asked = url.searchParams.get("join_prefix") ?? "";
-					const joinPrefix = /^(\/[\w-]+){1,4}\/$/.test(asked) ? asked : undefined;
+					const joinPrefix = kind === "pi" && /^(\/[\w-]+){1,4}\/$/.test(asked) ? asked : undefined;
 					const link: HostLink = new HostLink(open, { server: id, grant: bearer.grant, tickets, joinPrefix }, () =>
 						gone(link),
 					);

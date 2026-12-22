@@ -1,13 +1,28 @@
 // "Something changed, look again": how a domain tells the rest of the process, and how a Chord object follows it.
 
 import type { Self } from "@earendil-works/chord";
+import { Effect } from "effect";
+
+/**
+ * Calls each of `listeners` with `values`. One that fails is logged and holds up neither the others nor who tells: what
+ * is told may be that someone's access ended, and all of it has to end.
+ */
+export function tellAll<A extends unknown[]>(listeners: Iterable<(...values: A) => void>, ...values: A): void {
+	for (const listener of [...listeners]) {
+		try {
+			listener(...values);
+		} catch (error) {
+			Effect.runFork(Effect.logError("A listener failed", error));
+		}
+	}
+}
 
 /** A list of listeners. */
 export class Changes {
 	readonly #listeners = new Set<() => void>();
 
 	readonly tell = (): void => {
-		for (const listener of [...this.#listeners]) listener();
+		tellAll(this.#listeners);
 	};
 
 	readonly listen = (listener: () => void): (() => void) => {

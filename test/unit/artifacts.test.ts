@@ -93,7 +93,8 @@ describe("an artifact's page", () => {
 		const [one, other] = [await publish(ann), await publish(ann, { content: "<h1>Two</h1>" })];
 		const url = open(ann, one.id);
 		expect(await load(url)).toMatchObject({ status: 200, body: "<h1>One</h1>" });
-		expect((await load(url.replace(one.id, other.id))).status).toBe(404);
+		expect((await load(url)).status).toBe(404);
+		expect((await load(open(ann, one.id).replace(one.id, other.id))).status).toBe(404);
 		const bare = new URL("/", url).href;
 		expect((await load(bare)).status).toBe(404);
 		expect((await load(bare, { "sec-fetch-dest": "document" })).headers.location).toBe(one.url);

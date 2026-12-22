@@ -130,8 +130,10 @@ export class Entries extends Context.Service<
 						principal: { kind: "joining", id },
 						server: pass.server,
 						stands: passStands,
-						told: (answer) =>
-							answer.some(admits) ? [cookies.set("guest", guests.admit(id, pass.server, host), GUEST_MS)] : [],
+						told: (answer) => {
+							const cookie = answer.some(admits) ? guests.admit(id, pass) : undefined;
+							return cookie === undefined ? [] : [cookies.set("guest", cookie, GUEST_MS)];
+						},
 					};
 				}
 				if (guest === undefined) return { kind: "sign-in" };

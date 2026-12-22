@@ -8,9 +8,12 @@ import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { hashOf } from "../../platform/random.ts";
 
+/** What the identifiers of links start with. */
+export const LINK_PREFIX = "sign-in-link:";
+
 /** How a link's token is stored: as the hash, under Better Auth's `verification` table. */
 export function linkIdentifier(token: string): string {
-	return `sign-in-link:${hashOf(token)}`;
+	return LINK_PREFIX + hashOf(token);
 }
 
 /** A link's value when it makes an account instead of signing someone in. */

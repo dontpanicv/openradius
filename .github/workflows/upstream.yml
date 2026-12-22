@@ -7,35 +7,47 @@ on:
     - cron: "17 5 * * 1"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 
 jobs:
+  # Runs code nobody here has read: it can read this public repository, and nothing else.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     container: mcr.microsoft.com/playwright:v1.66.1-noble
     env:
       HOME: /root
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.15.1
-          cache: npm
       - run: npm ci
-      - run: npm install --no-save @earendil-works/pi-roam@latest
+      - run: npm install --no-save --ignore-scripts @earendil-works/pi-roam@latest
       - id: version
         run: echo "version=$(node -p "require('./node_modules/@earendil-works/pi-roam/package.json').version")" >> "$GITHUB_OUTPUT"
       - run: npm run test:e2e
-      - if: failure()
-        uses: actions/github-script@v8
+
+  report:
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         with:
           script: |
-            const title = `The tests fail with Pi Roam ${process.env.VERSION}`;
+            const version = /^[\w.-]{1,40}$/.test(process.env.VERSION) ? process.env.VERSION : "(unknown)";
+            const title = `The tests fail with Pi Roam ${version}`;
             const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: "open" });
             if (open.some((issue) => issue.title === title)) return;
             const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;

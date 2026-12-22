@@ -2,6 +2,7 @@
 // in Pi Roam): the page says when it is on screen, where it is and whether it is signed in; this says where the
 // shell's own control lies over it.
 
+import { safeRoute } from "../../../platform/route.ts";
 import { CHANNEL, type HostMessage, type PageMessage, type Values, VERSION } from "./bridge.ts";
 
 /** Where Pi Roam signs in whom the relay vouches for. The page posts there and goes on to `#route=`. */
@@ -39,6 +40,8 @@ export class PiFrame {
 	/** The Pi's origin, once an address named it. */
 	#origin: string | undefined;
 	#sequence = 0;
+	/** The port of the latest `hello`. */
+	#port: MessagePort | undefined;
 	/** The latest `hello`'s number, until its page leaves. */
 	#asked: number | undefined;
 	#tries: number[] = [];
@@ -57,6 +60,7 @@ export class PiFrame {
 	stop(): void {
 		removeEventListener("message", this.#received);
 		clearInterval(this.#timer);
+		this.#port?.close();
 	}
 
 	/** Opens the page where it was last. */
@@ -130,9 +134,12 @@ export class PiFrame {
 	}
 
 	#hello(): void {
+		// One port at a time, however often the page asks.
+		this.#port?.close();
 		this.#parts.show("opening");
 		this.#asked = ++this.#sequence;
 		const channel = new MessageChannel();
+		this.#port = channel.port1;
 		// A hidden page's window is gone: its `bye` comes on this port.
 		const asked = this.#asked;
 		channel.port1.onmessage = ({ data }: MessageEvent<{ message?: PageMessage }>) => {
@@ -164,7 +171,10 @@ export class PiFrame {
 	}
 }
 
-/** Whether `key` (the page's word) is a path on the Pi, fit to put in this page's address. */
+/**
+ * Whether `key` (the page's word) is a path on the Pi, fit to put in this page's address: one with `..` in it would show
+ * another page of this app there.
+ */
 function isRoute(key: unknown): key is string {
-	return typeof key === "string" && key.length <= 4096 && /^\/(?![/\\])[^\\#\s]*$/.test(key);
+	return typeof key === "string" && !/[\\#\s]/.test(key) && safeRoute(key) !== undefined;
 }

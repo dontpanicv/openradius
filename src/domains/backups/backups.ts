@@ -68,7 +68,11 @@ export class Backups extends Context.Service<Backups, BackupsShape>()("openradiu
 			if (settings.folder === undefined) mkdirSync(root, { recursive: true, mode: 0o700 });
 			const shelves = new Map<string, Promise<Shelf>>();
 
-			const folderOf = (person: string) => join(root, person);
+			const folderOf = (person: string) => {
+				// Whatever asks, nothing outside the root is read, written or deleted.
+				if (!/^[\w-]+$/.test(person)) throw new Error("not a person's id");
+				return join(root, person);
+			};
 			const shelf = (person: string): Promise<Shelf> => {
 				const known = shelves.get(person);
 				if (known !== undefined) return known;

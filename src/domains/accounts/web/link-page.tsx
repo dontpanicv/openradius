@@ -1,11 +1,14 @@
 import { Button, Field, Form, Input, SkeletonText, Stack, Text } from "@earendil-works/elanor-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Centered } from "../../../platform/web/centered.tsx";
 import { addPasskey, authClient, deviceName } from "./auth-client.ts";
 
 type Step =
 	| { readonly kind: "checking" | "gone" | "new-owner" | "new-member" | "sign-in" }
 	| { readonly kind: "passkey"; readonly problem?: string };
+
+/** The answer to a link that is used up or expired; any other error may pass. */
+const GONE = 404;
 
 /** The token of this one-time link, kept once the address no longer shows it. */
 const token = location.pathname === "/link" ? location.hash.slice(1) : "";
@@ -14,29 +17,47 @@ const token = location.pathname === "/link" ? location.hash.slice(1) : "";
 export function LinkPage() {
 	const [step, setStep] = useState<Step>({ kind: "checking" });
 	const [pending, setPending] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const check = useCallback(async () => {
+		setFailed(false);
+		const { data, error } = await authClient.signInLink.check({ token });
+		if (data) setStep({ kind: data.kind });
+		else if (error.status === GONE) setStep({ kind: "gone" });
+		else setFailed(true);
+	}, []);
 	useEffect(() => {
 		history.replaceState(null, "", "/link");
-		void authClient.signInLink.check({ token }).then(({ data }) => {
-			setStep({ kind: data?.kind ?? "gone" });
-		});
-	}, []);
+		void check();
+	}, [check]);
 
 	const redeem = async (name?: string) => {
 		setPending(true);
+		setFailed(false);
 		const { error } = await authClient.signInLink.redeem({ token, ...(name === undefined ? {} : { name }) });
 		setPending(false);
-		setStep(error ? { kind: "gone" } : { kind: "passkey" });
+		if (!error) setStep({ kind: "passkey" });
+		else if (error.status === GONE) setStep({ kind: "gone" });
+		else setFailed(true);
 	};
 	const makePasskey = async () => {
 		setPending(true);
-		const problem = await addPasskey(deviceName());
+		const refused = await addPasskey(deviceName());
 		setPending(false);
-		if (problem === undefined) location.replace("/");
-		else setStep({ kind: "passkey", problem });
+		if (refused === undefined) location.replace("/");
+		else setStep({ kind: "passkey", problem: refused });
 	};
+
+	const problem = failed ? <Text role="alert">That did not work. The link is still good: try again.</Text> : null;
 
 	switch (step.kind) {
 		case "checking":
+			if (failed) {
+				return (
+					<Centered title="This server did not answer">
+						<Button onClick={() => void check()}>Try again</Button>
+					</Centered>
+				);
+			}
 			return (
 				<Centered title="One moment…">
 					<SkeletonText lines={2} />
@@ -60,18 +81,20 @@ export function LinkPage() {
 							: "Make your account: it opens Pis that are shared with you, and connects your own."
 					}
 				>
-					<Form onFormSubmit={(values) => void redeem(String(values.name))}>
+					<Form onFormSubmit={(values) => void redeem(String(values.name).trim())}>
 						<Stack align="stretch">
 							<Field.Root name="name">
 								<Field.Label>Your name</Field.Label>
-								<Input autoComplete="name" required maxLength={100} />
+								<Input autoComplete="name" required maxLength={100} pattern=".*\S.*" />
 								<Field.Error match="valueMissing">Enter your name.</Field.Error>
+								<Field.Error match="patternMismatch">Enter your name.</Field.Error>
 							</Field.Root>
 							<Button type="submit" pending={pending}>
 								Continue
 							</Button>
 						</Stack>
 					</Form>
+					{problem}
 				</Centered>
 			);
 		case "sign-in":
@@ -80,6 +103,7 @@ export function LinkPage() {
 					<Button pending={pending} onClick={() => void redeem()}>
 						Continue
 					</Button>
+					{problem}
 				</Centered>
 			);
 		case "passkey":

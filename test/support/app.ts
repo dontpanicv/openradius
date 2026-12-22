@@ -11,6 +11,7 @@ import { serverLayer } from "../../src/app.ts";
 import type { Accounts } from "../../src/domains/accounts/index.ts";
 import { user } from "../../src/domains/accounts/schema.ts";
 import type { ArtifactPages } from "../../src/domains/artifacts/index.ts";
+import type { SignIns } from "../../src/domains/connecting/index.ts";
 import type { Directory } from "../../src/domains/directory/index.ts";
 import { clientOf } from "../../src/domains/tokens/clients.ts";
 import { Tokens } from "../../src/domains/tokens/index.ts";
@@ -18,7 +19,7 @@ import type { Views } from "../../src/domains/viewing/index.ts";
 import { Database } from "../../src/platform/database.ts";
 import { eventually, freePort } from "./processes.ts";
 
-type Services = Accounts | Database | Directory | Tokens | Views | ArtifactPages;
+type Services = Accounts | Database | Directory | Tokens | Views | ArtifactPages | SignIns;
 
 export type App = Awaited<ReturnType<typeof startApp>>;
 
