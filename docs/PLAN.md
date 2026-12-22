@@ -105,7 +105,7 @@ and `schema.ts` (foreign keys). `src/platform` is shared and knows no domain. Th
 
 ## Milestones
 
-Each ends with an automated test against the real client, updated docs and a pushed commit. **Done: 0 to 3** (2 but for the
+Each ends with an automated test against the real client, updated docs and a pushed commit. **Done: 0 to 4** (2 but for the
 owner trying the real app).
 
 0. **Foundation.** Project setup, checks in CI, configuration. A test harness that starts a real Pi in a throwaway home

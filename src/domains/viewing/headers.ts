@@ -1,4 +1,7 @@
-// What passes between a browser and a Pi's page, and what never does.
+// What passes between a browser and a tunnel origin's program, and what never does.
+//
+// A Pi's own page gets no cookies: who it is comes from the relay. A forward's program is somebody's dev server and
+// gets those it set itself.
 
 import type { IncomingMessage } from "node:http";
 import type { HeaderPairs } from "../relay/index.ts";
@@ -20,34 +23,59 @@ const HOP_BY_HOP = new Set([
 /** The relay's own names, both ways: only the relay says what they say. */
 const RELAY_NAME = /^x-(radius|pi-radius|openradius)-/;
 
-/** Where the browser is: a proxy's word, nothing a Pi needs. */
+/** Where the browser is: a proxy's word, nothing a program needs. */
 const ADDRESS_NAME = /^(forwarded|x-forwarded-.+|x-real-ip|via)$/;
 
-/** `raw` (Node's flat list) as pairs, as they came. */
-function pairsOf(raw: readonly string[]): [string, string][] {
+/** This server's cookies, under both their names. */
+const OWN_COOKIE = /^(__Host-)?openradius\./;
+
+/** Node's flat list of headers as pairs, as they came. */
+function pairsOf(request: IncomingMessage): [string, string][] {
+	const raw = request.rawHeaders;
 	return Array.from({ length: raw.length / 2 }, (_, at) => [raw[at * 2]!, raw[at * 2 + 1]!]);
+}
+
+function passes(name: string): boolean {
+	const lower = name.toLowerCase();
+	return !HOP_BY_HOP.has(lower) && !RELAY_NAME.test(lower) && !ADDRESS_NAME.test(lower);
 }
 
 /** A request's headers for the Pi's page: no cookie, and the shell that may frame it. */
 export function pageRequestHeaders(request: IncomingMessage, shell: string): HeaderPairs {
-	const kept = pairsOf(request.rawHeaders).filter(([name]) => {
-		const lower = name.toLowerCase();
-		return !HOP_BY_HOP.has(lower) && !RELAY_NAME.test(lower) && !ADDRESS_NAME.test(lower) && lower !== "cookie";
-	});
+	const kept = pairsOf(request).filter(([name]) => passes(name) && name.toLowerCase() !== "cookie");
 	return [...kept, ["x-radius-shell-origin", shell]];
 }
 
-/**
- * Answer headers a page keeps to itself: cookies (its origin has none but the relay's), what clears the whole domain's
- * site data, what moves its origin to another server.
- */
-const PAGE_ANSWER_DROPPED = new Set(["set-cookie", "clear-site-data", "alt-svc"]);
+/** A request's headers for a forward's program: its own cookies stay. */
+export function programRequestHeaders(request: IncomingMessage): HeaderPairs {
+	return pairsOf(request).flatMap(([name, value]): [string, string][] => {
+		if (!passes(name)) return [];
+		if (name.toLowerCase() !== "cookie") return [[name, value]];
+		const cookies = value.split(/;\s*/).filter((cookie) => !OWN_COOKIE.test(cookie));
+		return cookies.length === 0 ? [] : [[name, cookies.join("; ")]];
+	});
+}
 
-/** The page's answer headers for the browser. */
+/** Answers nobody passes on: they reach past the origin, to the whole domain's site data or to another server. */
+const FAR_REACHING = new Set(["clear-site-data", "alt-svc"]);
+
+/** The answer's headers as a browser gets them from the Pi's page. */
 export function pageAnswerHeaders(headers: HeaderPairs): HeaderPairs {
 	return headers.filter(([name]) => {
 		const lower = name.toLowerCase();
-		return !HOP_BY_HOP.has(lower) && !RELAY_NAME.test(lower) && !PAGE_ANSWER_DROPPED.has(lower);
+		return passes(name) && !FAR_REACHING.has(lower) && lower !== "set-cookie";
+	});
+}
+
+/** The answer's headers as a browser gets them from a forward's program: its cookies kept to its own origin. */
+export function programAnswerHeaders(headers: HeaderPairs): HeaderPairs {
+	return headers.flatMap(([name, value]): [string, string][] => {
+		const lower = name.toLowerCase();
+		if (!passes(name) || FAR_REACHING.has(lower)) return [];
+		if (lower !== "set-cookie") return [[name, value]];
+		if (OWN_COOKIE.test(value)) return [];
+		// Without `Domain` a cookie is its host's alone; with one it would go to every other forward and to the shell.
+		return [[name, value.replace(/;\s*domain=[^;]*/gi, "")]];
 	});
 }
 
@@ -59,28 +87,4 @@ export function cookieOf(request: IncomingMessage, name: string): string | undef
 		.filter((pair) => pair.startsWith(`${name}=`))
 		.map((pair) => pair.slice(name.length + 1));
 	return values.length === 1 ? values[0] : undefined;
-}
-
-/** A page being loaded, in a tab or a frame, as the browser says it. */
-export function isNavigation(request: IncomingMessage): boolean {
-	const mode = request.headers["sec-fetch-mode"];
-	const readsHtml = (request.headers.accept ?? "").includes("text/html");
-	return request.method === "GET" && (mode === undefined ? readsHtml : mode === "navigate");
-}
-
-export function isFramed(request: IncomingMessage): boolean {
-	return request.headers["sec-fetch-dest"] === "iframe";
-}
-
-/**
- * Whether a request to a Pi's page may use its view cookie. Every tunnel origin is the same site as every other, so
- * the browser sends the cookie along with requests a page on another one makes; only the page's own may have it.
- */
-export function isOwnRequest(request: IncomingMessage, origin: string, upgrade: boolean): boolean {
-	const from = request.headers.origin;
-	if (from !== undefined && from !== origin) return false;
-	const site = request.headers["sec-fetch-site"];
-	const own = site === undefined || site === "same-origin" || site === "none";
-	if (upgrade) return from === origin;
-	return own || isNavigation(request);
 }

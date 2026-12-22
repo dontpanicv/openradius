@@ -5,17 +5,18 @@ import { context } from "../../../platform/web/objects.ts";
 import { go } from "../../../platform/web/routes.ts";
 import { Viewing } from "../contract.ts";
 
-/** Someone opened a Pi's own address without a view of it: goes on to that Pi's page here. */
+/** Someone opened a tunnel address without a view of it: goes on to the Pi's page here, or into the forward. */
 export function ForwardPage({ addressOf }: { addressOf: (server: string) => string }) {
 	const viewing = useHold(Viewing, {});
 	const [refused, setRefused] = useState(false);
 	useEffect(() => {
 		const query = new URLSearchParams(location.search);
 		const path = query.get("path") ?? "/";
-		viewing?.serverAt({ host: query.get("host") ?? "" }, context).then(
-			(server) => {
-				if (server === null) setRefused(true);
-				else go(addressOf(server) + (/^\/(?!\/|_)/.test(path) ? path : ""), "replace");
+		viewing?.find({ host: query.get("host") ?? "", path }, context).then(
+			(found) => {
+				if (found === null) setRefused(true);
+				else if (found.kind === "forward") location.replace(found.url);
+				else go(addressOf(found.server) + (/^\/(?!\/|_)/.test(path) ? path : ""), "replace");
 			},
 			() => setRefused(true),
 		);

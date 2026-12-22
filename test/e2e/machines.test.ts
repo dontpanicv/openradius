@@ -5,13 +5,14 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ECHO, startModel } from "../support/model.ts";
 import {
+	ask,
 	becomeOwner,
 	connectByCode,
 	newPerson,
 	openPi,
 	type Person,
-	piFrame,
 	startBrowser,
+	workOn,
 } from "../support/person.ts";
 import {
 	Cleanup,
@@ -39,14 +40,7 @@ afterAll(cleanup.run);
 const row = (name: string) => me.page.getByRole("listitem").filter({ hasText: name });
 
 /** Has the model run `command` in the session on screen and say `answer`. */
-async function run(command: string, answer: string): Promise<void> {
-	const frame = await piFrame(me.page);
-	const composer = frame.getByRole("textbox", { name: "Message" });
-	await composer.click();
-	await composer.pressSequentially(`run: ${command}`);
-	await composer.press("Enter");
-	await frame.getByText(`${ECHO} ${answer}`).waitFor({ timeout: 60_000 });
-}
+const run = (command: string, answer: string) => ask(me, `run: ${command}`, `${ECHO} ${answer}`);
 
 describe("a machine", () => {
 	it("connects with the command its owner copies, whose code works once", async () => {
@@ -64,11 +58,7 @@ describe("a machine", () => {
 		await connectByCode(me, await startPi(cleanup, server, { models: await startModel(cleanup) }));
 		const frame = await openPi(me, server);
 		await frame.getByText("Coding", { exact: true }).first().click();
-		await frame.getByText("without a project").first().click();
-		await frame.getByText("Choose a folder…").click();
-		await frame.getByText("Workshop").first().click();
-		await frame.getByText("Folder on Workshop").waitFor();
-		await frame.getByText("Home", { exact: true }).last().click();
+		await workOn(frame, "Workshop");
 		await run("cat note.txt", "written on the workshop machine");
 	});
 

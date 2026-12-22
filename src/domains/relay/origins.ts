@@ -3,7 +3,7 @@
 
 import type { Settings } from "../../platform/settings.ts";
 
-type Tunnel = Pick<Settings["Service"], "tunnel">;
+export type Tunnel = Pick<Settings["Service"], "tunnel">;
 
 /** What a tunnel host name is for. */
 export type TunnelHost =

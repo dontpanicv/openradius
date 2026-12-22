@@ -31,8 +31,8 @@ const GRANT_MS = 60_000;
 export const VIEW_MS = 12 * 60 * 60_000;
 
 type ViewsShape = {
-	/** An address that opens `path` of server `row`'s page for `viewer`, once. */
-	readonly open: (viewer: Viewer, row: ServerRow, path: string) => string | undefined;
+	/** An address that opens `path` of server `row`'s page for `viewer`, once; of its private forward, named one. */
+	readonly open: (viewer: Viewer, row: ServerRow, path: string, forward?: string) => string | undefined;
 	/** Exchanges a grant at `host` for a view cookie's value. */
 	readonly exchange: (token: string, host: string) => string | undefined;
 	/** The view `cookie` is at `host`, while it stands. */
@@ -67,10 +67,13 @@ export class Views extends Context.Service<Views, ViewsShape>()("openradius/view
 			);
 
 			return Views.of({
-				open: ({ person, means }, row, path) => {
-					// A machine has no page of its own.
-					if (row.kind !== "pi" || !directory.mayOpen(person, row)) return undefined;
-					const url = new URL("/__grant", originOf(settings, row.label));
+				open: ({ person, means }, row, path, forward) => {
+					// A machine has no page of its own. A private forward is its owner's alone, whoever else the Pi lets in.
+					const allowed =
+						forward === undefined ? row.kind === "pi" && directory.mayOpen(person, row) : row.userId === person;
+					if (!allowed) return undefined;
+					const name = forward === undefined ? row.label : `fwd--${row.label}--${forward}`;
+					const url = new URL("/__grant", originOf(settings, name));
 					const token = newSecret();
 					grants.set(token, { person, means, host: url.host, server: row.id });
 					url.searchParams.set("token", token);

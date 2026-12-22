@@ -1,5 +1,6 @@
-// The tunnel origins' front door: signs a browser in to one (`/__grant`), lets its requests through to the Pi, and
-// sends one without a view to the shell.
+// The tunnel origins' front door: signs a browser in to one (`/__grant`), lets its requests through to the Pi or the
+// forward's program, and sends one without a view to the shell. Public forwards are open to anyone; whether one still is
+// public, its host alone knows.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
@@ -13,16 +14,25 @@ import { Accounts } from "../accounts/index.ts";
 import { Directory } from "../directory/index.ts";
 import {
 	HEADERS_MAX,
+	type HeaderPairs,
 	type HttpFailure,
 	type Opening,
 	PATH_MAX,
 	Relay,
 	relayHttp,
 	relaySocket,
+	type TunnelHost,
 	tunnelHost,
 } from "../relay/index.ts";
 import { Tokens } from "../tokens/index.ts";
-import { cookieOf, isFramed, isNavigation, isOwnRequest, pageAnswerHeaders, pageRequestHeaders } from "./headers.ts";
+import { isFramed, isNavigation, isOwnRequest, mayUseForward } from "./fetch-site.ts";
+import {
+	cookieOf,
+	pageAnswerHeaders,
+	pageRequestHeaders,
+	programAnswerHeaders,
+	programRequestHeaders,
+} from "./headers.ts";
 import { answerNotice, type Notice } from "./pages.ts";
 import { VIEW_MS, Views } from "./views.ts";
 
@@ -36,11 +46,14 @@ type TunnelShape = {
 const STATUS: Readonly<Record<HttpFailure, number>> = { busy: 503, refused: 403, failed: 502, timeout: 504 };
 
 const WORDS: Readonly<Record<HttpFailure, string>> = {
-	busy: "This Pi has too many requests open. Try again in a moment.",
-	refused: "This Pi refused the request.",
-	failed: "This Pi could not answer. Trying again…",
-	timeout: "This Pi took too long to answer.",
+	busy: "This computer has too many requests open. Try again in a moment.",
+	refused: "This computer refused the request.",
+	failed: "This computer could not answer. Trying again…",
+	timeout: "This computer took too long to answer.",
 };
+
+/** A public forward's visitor: its host ends their channels once it is private or closed. */
+const ANYONE = { stands: () => true };
 
 /** The methods passed on. CONNECT never gets here, and TRACE would echo what the relay adds. */
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
@@ -106,24 +119,37 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 				response.writeHead(302, headers).end();
 			};
 
-			/** What `request` may open: its server, and the view that lets it. */
-			const viewed = (request: IncomingMessage) => {
-				const host = request.headers.host ?? "";
+			/**
+			 * What `request` to `host` may open, and by what right (`own`: whether the page that sent it may use that right).
+			 * `undefined`: nothing without signing in.
+			 */
+			const entered = (request: IncomingMessage, host: TunnelHost, upgrade: boolean) => {
+				const name = request.headers.host ?? "";
+				const origin = `${tunnel.scheme}//${name}`;
+				const head = (headers: HeaderPairs) => ({
+					public_origin: origin,
+					request: { method: request.method ?? "GET", path: request.url ?? "/", headers },
+				});
+				if (host.kind === "public") {
+					const row = directory.byLabel(host.label);
+					const opening: Opening = { ...head(programRequestHeaders(request)), forward: host.forward };
+					return { own: true, opening, holder: ANYONE, link: row && relay.link(row.id), answer: programAnswerHeaders };
+				}
 				const value = cookieOf(request, cookie);
-				const view = value === undefined ? undefined : views.find(value, host);
+				const view = value === undefined ? undefined : views.find(value, name);
 				const row = view && directory.byId(view.serverId);
 				if (view === undefined || row === undefined) return undefined;
-				const origin = `${tunnel.scheme}//${host}`;
-				const opening: Opening = {
-					principal: { kind: "user", id: view.userId, organization_id: accounts.organization.id },
-					public_origin: origin,
-					request: {
-						method: request.method ?? "GET",
-						path: request.url ?? "/",
-						headers: pageRequestHeaders(request, shell),
-					},
-				};
-				return { origin, opening, holder: { stands: () => views.stands(view) }, link: relay.link(row.id) };
+				const principal = { kind: "user", id: view.userId, organization_id: accounts.organization.id } as const;
+				const holder = { stands: () => views.stands(view) };
+				const link = relay.link(row.id);
+				if (host.kind === "page") {
+					const opening: Opening = { principal, ...head(pageRequestHeaders(request, shell)) };
+					const own = isOwnRequest(request, origin, upgrade);
+					return { own, opening, holder, link, answer: pageAnswerHeaders };
+				}
+				const opening: Opening = { principal, ...head(programRequestHeaders(request)), forward: host.forward };
+				const own = mayUseForward(settings, request, origin, upgrade);
+				return { own, opening, holder, link, answer: programAnswerHeaders };
 			};
 
 			/** Why the relay takes no such request from anyone. */
@@ -139,37 +165,32 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 				serves: (host) => host.endsWith(`.${tunnel.suffix}`),
 				request: (request, response) => {
 					const host = tunnelHost(settings, request.headers.host ?? "");
-					if (host?.kind !== "page") return notice(response, 404, "There is nothing here.");
+					if (host === undefined) return notice(response, 404, "There is nothing here.");
 					const wrong = malformed(request);
 					if (wrong !== undefined) return notice(response, wrong, "This request can't be passed on.");
 					const url = new URL(request.url ?? "/", "http://tunnel");
-					if (url.pathname === "/__grant") return exchange(request, response, url.searchParams);
-					if (url.pathname === "/__leave") return leave(request, response);
-					const seen = viewed(request);
-					if (seen === undefined) return signIn(request, response);
-					const { origin, opening, holder, link } = seen;
-					if (!isOwnRequest(request, origin, false)) {
-						return notice(response, 403, "Another page may not send requests here.");
+					if (host.kind !== "public") {
+						if (url.pathname === "/__grant") return exchange(request, response, url.searchParams);
+						if (url.pathname === "/__leave") return leave(request, response);
 					}
-					if (link === undefined) return notice(response, 503, "This Pi is offline.", { again: true });
-					relayHttp({
-						link,
-						opening,
-						holder,
-						request,
-						response,
-						headers: pageAnswerHeaders,
-						fail: (failure) =>
-							notice(response, STATUS[failure], WORDS[failure], failure === "failed" ? { again: true } : {}),
-					});
+					const seen = entered(request, host, false);
+					if (seen === undefined) return signIn(request, response);
+					const { own, opening, holder, link, answer } = seen;
+					if (!own) return notice(response, 403, "Another page may not send requests here.");
+					if (link === undefined) return notice(response, 503, "This computer is offline.", { again: true });
+					const fail = (failure: HttpFailure) =>
+						notice(response, STATUS[failure], WORDS[failure], failure === "failed" ? { again: true } : {});
+					relayHttp({ link, opening, holder, request, response, headers: answer, fail });
 				},
 				upgrade: (request, socket, head) => {
+					const host = tunnelHost(settings, request.headers.host ?? "");
+					if (host === undefined) return refuseUpgrade(socket, 404, "not_found");
 					const wrong = malformed(request);
 					if (wrong !== undefined) return refuseUpgrade(socket, wrong, "invalid_request");
-					const seen = viewed(request);
+					const seen = entered(request, host, true);
 					if (seen === undefined) return refuseUpgrade(socket, 401, "not_signed_in");
-					const { origin, opening, holder, link } = seen;
-					if (!isOwnRequest(request, origin, true)) return refuseUpgrade(socket, 403, "foreign_origin");
+					const { own, opening, holder, link } = seen;
+					if (!own) return refuseUpgrade(socket, 403, "foreign_origin");
 					if (link === undefined) return refuseUpgrade(socket, 503, "offline");
 					const fail = (failure: HttpFailure) => refuseUpgrade(socket, STATUS[failure], failure);
 					relaySocket({ link, opening, holder, request, socket, head, fail });

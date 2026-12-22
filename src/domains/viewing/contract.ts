@@ -1,6 +1,6 @@
 // Opening a Pi's page from the web app.
 
-import { method, nul, obj, remote, str, union } from "@earendil-works/chord";
+import { lit, method, nul, obj, remote, str, union } from "@earendil-works/chord";
 import { Server } from "../../platform/chord.ts";
 
 export const Viewing = remote("openradius.viewing", {
@@ -10,7 +10,13 @@ export const Viewing = remote("openradius.viewing", {
 	methods: {
 		/** An address that opens a Pi's page at `path`, once and within a minute (`null`: not theirs to open). */
 		open: method(obj({ server: str({ max: 64 }), path: str({ max: 4096 }) }), union([str(), nul()])),
-		/** Which server's page a tunnel host is (`null`: none this person may open). */
-		serverAt: method(obj({ host: str({ max: 256 }) }), union([str(), nul()])),
+		/**
+		 * What a tunnel address without a view leads to: a Pi's page (its server's id), or a private forward (an address
+		 * that opens it, once). `null`: nothing this person may open.
+		 */
+		find: method(
+			obj({ host: str({ max: 256 }), path: str({ max: 8192 }) }),
+			union([obj({ kind: lit("page"), server: str() }), obj({ kind: lit("forward"), url: str() }), nul()]),
+		),
 	},
 });

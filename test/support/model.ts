@@ -1,5 +1,6 @@
 // A model on loopback that a test's Pi can talk to: an OpenAI-compatible endpoint that streams the last message back,
-// word by word. Told `run: <command>`, it runs that command with its shell tool and says what came back.
+// word by word. Told `run: <command>`, it runs that command with its shell tool and says what came
+// back; told `code: <script>`, the same with Pi Roam's code mode, where its other tools are.
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -31,9 +32,12 @@ export async function startModel(cleanup: Cleanup): Promise<object> {
 		};
 		const { role, text } = lastSaid(body);
 		// Pi Roam puts who said it in front.
-		const command = role === "user" ? /^(?:<sender[^>]*>)?run: (.*)$/m.exec(text)?.[1] : undefined;
-		if (command !== undefined) {
-			const call = { name: "bash", arguments: JSON.stringify({ command }) };
+		const [, tool = "", asked] = (role === "user" && /^(?:<sender[^>]*>)?(run|code): (.*)$/m.exec(text)) || [];
+		if (asked !== undefined) {
+			const call =
+				tool === "run"
+					? { name: "bash", arguments: JSON.stringify({ command: asked }) }
+					: { name: "codemode", arguments: JSON.stringify({ code: asked }) };
 			send({ role: "assistant", tool_calls: [{ index: 0, id: "call_1", type: "function", function: call }] });
 			send({}, "tool_calls");
 			return response.end("data: [DONE]\n\n");

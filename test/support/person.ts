@@ -1,6 +1,6 @@
 // A person with a browser: a passkey that answers by itself, and what they do in the web app.
 
-import { type Browser, type BrowserContext, type CDPSession, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContext, type CDPSession, chromium, type FrameLocator, type Page } from "playwright";
 import { type Cleanup, eventually, type TestPi, type TestServer } from "./processes.ts";
 
 export const DESKTOP = { width: 1280, height: 800 };
@@ -78,4 +78,26 @@ export async function openPi({ page }: Person, server: TestServer) {
 export async function piFrame(page: Page) {
 	await page.locator("[data-state=shown] iframe").waitFor({ timeout: 60_000 });
 	return page.frameLocator("iframe");
+}
+
+/** Says `text` in the session on screen, and waits for `answer` in what the page says then; what it matched. */
+export async function ask({ page }: Pick<Person, "page">, text: string, answer: string | RegExp): Promise<string[]> {
+	const frame = await piFrame(page);
+	const composer = frame.getByRole("textbox", { name: "Message" });
+	await composer.click();
+	await composer.pressSequentially(text);
+	await composer.press("Enter");
+	return eventually(`the answer ${answer}`, async () => {
+		const said = await frame.locator("body").innerText();
+		return typeof answer === "string" ? said.includes(answer) && [answer] : (answer.exec(said) ?? undefined);
+	});
+}
+
+/** Has the new session on screen work on machine `name`, in its home. */
+export async function workOn(frame: FrameLocator, name: string): Promise<void> {
+	await frame.getByText("without a project").first().click();
+	await frame.getByText("Choose a folder…").click();
+	await frame.getByText(name).first().click();
+	await frame.getByText(`Folder on ${name}`).waitFor();
+	await frame.getByText("Home", { exact: true }).last().click();
 }

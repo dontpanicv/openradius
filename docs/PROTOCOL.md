@@ -77,6 +77,10 @@ Found while building; checked against a real Pi 1.11, unless it says otherwise.
   at `radius.earendil.com`): they take any gateway.
 - **A Pi's channel to a machine** (`pi-server.client.v2`) is announced as a WebSocket channel with no `request` and no
   `public_origin`. `404`: no such machine of this person; `503`: it is offline.
+- **Forwards** are at `fwd--<label>--<id>` for the owner alone, with a view cookie of their own, and at
+  `pub--<label>--<id>` for anyone, with no principal. The host decides whether a forward exists and is public. The
+  program's cookies pass, without `Domain`. Which pages may use the owner's access is in `fetch-site.ts`: pi-env's rules,
+  and stricter for files another tunnel page would load.
 - **Invalid messages** from a host are ignored, or end their own channel. Radius ends the whole host instead.
 - **The desktop app** asks its default Pi (`radius-pis`, `radius-open`), exchanges the grant without its `path` for a cookie
   (`204`), posts to `/_pi-roam/sign-in/radius/` and loads the page. When its cookie is over, it takes the redirect to

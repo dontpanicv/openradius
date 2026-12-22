@@ -15,7 +15,7 @@ Pi, Pi Roam and Radius. It implements the parts of Radius's protocol that the op
 - **Directory** of your Pis and machines, with their online status *(works)*
 - **Relay** so a Pi opens in a browser, on a phone and in the Pi Roam desktop app *(works)*
 - **Machines** added with one command, without SSH access *(works)*
-- **Dev server links**, private or public
+- **Dev server links**, private or public *(works)*
 - **Invites** for people with or without an account
 
 Later, maybe: MCP tools, web search, artifacts and backup ([roadmap](docs/ROADMAP.md)).

@@ -49,6 +49,9 @@ export type HostFacts = { readonly server: string; readonly grant: string; reado
 /** The most channels of each kind one host has open: a person's few browsers stay far below. */
 const CHANNELS_MAX = { http: 512, ws: 128 } as const;
 
+/** The most of them that visitors of its public forwards have: they can't take all of its owner's. */
+const VISITORS_MAX = { http: 64, ws: 16 } as const;
+
 const BEAT_MS = 10_000;
 const PING_AFTER_MS = 25_000;
 const LOST_AFTER_MS = 75_000;
@@ -61,6 +64,7 @@ export class HostLink {
 	readonly #socket: WebSocket;
 	readonly #channels = new Map<string, Entry>();
 	readonly #open = { http: 0, ws: 0 };
+	readonly #visitors = { http: 0, ws: 0 };
 	readonly #waiting = new Map<string, Waiting>();
 	readonly #beat: NodeJS.Timeout;
 	#heard = Date.now();
@@ -143,13 +147,17 @@ export class HostLink {
 		listener: ChannelListener,
 	): Channel | undefined {
 		if (this.#open[kind] >= CHANNELS_MAX[kind] || this.#socket.readyState !== WebSocket.OPEN) return undefined;
+		const visitor = opening.principal === undefined ? 1 : 0;
+		if (visitor === 1 && this.#visitors[kind] >= VISITORS_MAX[kind]) return undefined;
 		const id = randomUUID();
 		const end = () => {
 			if (!this.#channels.delete(id)) return;
 			this.#open[kind]--;
+			this.#visitors[kind] -= visitor;
 			this.#waiting.delete(id);
 		};
 		this.#open[kind]++;
+		this.#visitors[kind] += visitor;
 		this.#channels.set(id, { listener, holder, end });
 		this.#say({ type: "connection_open", connection_id: id, kind, ...opening });
 		return {

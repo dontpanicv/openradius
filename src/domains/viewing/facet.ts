@@ -21,10 +21,21 @@ export const viewingFacet = Effect.gen(function* () {
 					if (row === undefined) return null;
 					return views.open({ person, means: { session } }, row, safeRoute(path) ?? "/") ?? null;
 				},
-				serverAt: async ({ host: at }) => {
-					const label = tunnelHost(settings, at)?.label;
-					const row = label === undefined ? undefined : directory.byLabel(label);
-					return row !== undefined && directory.mayOpen(person, row) ? row.id : null;
+				find: async ({ host: at, path }) => {
+					const found = tunnelHost(settings, at);
+					const row = found && directory.byLabel(found.label);
+					if (row === undefined) return null;
+					switch (found?.kind) {
+						case "page":
+							return row.kind === "pi" && directory.mayOpen(person, row) ? { kind: "page", server: row.id } : null;
+						case "forward": {
+							const route = safeRoute(path) ?? "/";
+							const url = views.open({ person, means: { session } }, row, route, found.forward);
+							return url === undefined ? null : { kind: "forward", url };
+						}
+						default:
+							return null;
+					}
 				},
 			};
 		});

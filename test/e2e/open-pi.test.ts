@@ -1,10 +1,10 @@
 // Milestone 1: a real Pi, signed in to a real server, used through the relay in a real browser. One story: each case
 // goes on where the one before ended.
 
-import type { FrameLocator } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ECHO, startModel } from "../support/model.ts";
 import {
+	ask,
 	becomeOwner,
 	connectByCode,
 	newPerson,
@@ -30,13 +30,7 @@ beforeAll(async () => {
 afterAll(cleanup.run);
 
 /** Says `text` in the session on screen and waits for the model's whole answer. */
-async function say(frame: FrameLocator, text: string): Promise<void> {
-	const composer = frame.getByRole("textbox", { name: "Message" });
-	await composer.click();
-	await composer.pressSequentially(text);
-	await composer.press("Enter");
-	await frame.getByText(`${ECHO} ${text}`).waitFor({ timeout: 60_000 });
-}
+const say = (text: string) => ask(me, text, `${ECHO} ${text}`);
 
 describe("a Pi in a browser", () => {
 	it("belongs to an owner who signs in with a passkey", async () => {
@@ -55,7 +49,7 @@ describe("a Pi in a browser", () => {
 	it("answers in a session, streamed through the relay", async () => {
 		const frame = await openPi(me, server);
 		await frame.getByText("Coding", { exact: true }).first().click();
-		await say(frame, "hello from the desk");
+		await say("hello from the desk");
 		// The address follows the page, so a reload opens the same session.
 		await eventually("the address names the session", async () => /\/pi\/.+\/w\//.test(me.page.url()));
 		await me.page.reload();
@@ -65,13 +59,13 @@ describe("a Pi in a browser", () => {
 	it("goes on by itself after this server was killed and started again", async () => {
 		await server.stop("SIGKILL");
 		await server.start();
-		await say(await piFrame(me.page), "still there after the server");
+		await say("still there after the server");
 	});
 
 	it("goes on by itself after the Pi was started again", async () => {
 		await pi.stop();
 		await pi.start();
-		await say(await piFrame(me.page), "still there after the Pi");
+		await say("still there after the Pi");
 	});
 
 	it("says when the Pi is offline, and opens it when it is back", async () => {
@@ -97,7 +91,7 @@ describe("a Pi in a browser", () => {
 	it("works on a phone-sized screen", async () => {
 		await me.page.setViewportSize(PHONE);
 		await me.page.reload();
-		await say(await piFrame(me.page), "hello from the phone");
+		await say("hello from the phone");
 	});
 
 	it("is out of reach once its owner signs out", async () => {
