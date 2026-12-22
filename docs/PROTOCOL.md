@@ -93,3 +93,11 @@ Found while building; checked against a real Pi 1.11, unless it says otherwise.
   (`204`), posts to `/_pi-roam/sign-in/radius/` and loads the page. When its cookie is over, it takes the redirect to
   `/pi/forward` as the Pi lost and starts again. `npm run test:mac` runs the app's own code through this.
 - **Credit** goes back in parts of at least 64 KiB of the 256 KiB window.
+
+## Tools for agents
+
+A Pi adds the MCP server `<gateway>/mcp` (Streamable HTTP, its own bearer) while "Add Radius tools to Pi" is on. Tools here
+have the names Radius gives them: `context_read`, `members_list`, `pi_servers_list`, and `tools_webSearch_run` where a
+search engine is set up. A Pi asks for the list again when it connects, so a changed setting shows after a while.
+
+Whoever works in a Pi, guests too, works with its owner's tools.

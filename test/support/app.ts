@@ -21,7 +21,7 @@ type Services = Accounts | Database | Directory | Tokens | Views;
 
 export type App = Awaited<ReturnType<typeof startApp>>;
 
-export async function startApp() {
+export async function startApp(more: NodeJS.ProcessEnv = {}) {
 	// The web app itself is not what these tests are about.
 	if (!existsSync("dist/web/index.html")) {
 		mkdirSync("dist/web", { recursive: true });
@@ -36,6 +36,7 @@ export async function startApp() {
 		OPENRADIUS_TUNNEL: `http://*.tun.radius.localhost:${port}`,
 		OPENRADIUS_LISTEN: `127.0.0.1:${port}`,
 		OPENRADIUS_DATA: data,
+		...more,
 	};
 	const services: Context.Context<Services> = await Effect.runPromise(Layer.buildWithScope(serverLayer(env), scope));
 	const get = <I extends Services, S>(service: Context.Key<I, S>): S =>

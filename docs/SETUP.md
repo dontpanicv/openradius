@@ -82,6 +82,19 @@ again.
 
 Machines are added in the web app or in a Pi, with the command it shows.
 
+## Web search for agents (optional)
+
+Agents get a search tool when this server has a [SearXNG](https://docs.searxng.org) to ask. Run one, for example with
+Docker, on an address only this computer reaches. In its `settings.yml`, allow the format this server reads:
+
+```yaml
+search:
+  formats: [html, json]
+```
+
+Then set `OPENRADIUS_SEARXNG=http://127.0.0.1:8888` in `.env` and restart. What agents search for goes from your address to
+the search engines SearXNG asks.
+
 ## Backup and restore
 
 ```sh

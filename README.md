@@ -17,8 +17,9 @@ Pi, Pi Roam and Radius. It implements the parts of Radius's protocol that the op
 - **Machines** added with one command, without SSH access
 - **Dev server links**, private or public
 - **Invites** for people with or without an account
+- **Tools for agents**: the directory, and web search through a SearXNG of yours
 
-Later, maybe: MCP tools, web search, artifacts and backup ([roadmap](docs/ROADMAP.md)).
+Next: artifacts and backup ([roadmap](docs/ROADMAP.md)).
 
 Not planned: models and inference, billing.
 

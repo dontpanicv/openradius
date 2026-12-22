@@ -1,7 +1,6 @@
 # Roadmap
 
-Ideas for after the milestones in [PLAN.md](PLAN.md). **Nothing here is being built yet.** Each item starts only when the
-owner asks for it, and gets a design of its own first.
+What comes after the milestones in [PLAN.md](PLAN.md). **Done: 1 and 2.**
 
 Suggested order: MCP tools come first because web search and artifacts reach agents through them. Backup stands alone.
 
@@ -22,9 +21,9 @@ tools to Pi" is on (`apps/roam/plugins/radius/mcp-sync.ts`). It speaks Streamabl
 
 **First version:** read-only tools for the directory.
 
-**To decide**
-- Which changes agents may make. Removing machines, inviting people and changing access should stay with people.
-- Whether other MCP clients may connect, which needs separate sign-in and narrower permissions.
+**Decided**
+- Agents only read. Removing, inviting and opening a Pi stay with people: an answer that opens a Pi would be a key to it.
+- Only a Pi's sign-in is accepted. Other MCP clients would need a sign-in with narrower permissions.
 
 ## 2. Web search
 
@@ -32,13 +31,9 @@ tools to Pi" is on (`apps/roam/plugins/radius/mcp-sync.ts`). It speaks Streamabl
 
 **What clients expect:** Radius offers `POST /v1/search` and the same operation as an MCP tool. Pi uses the MCP tool.
 
-**First version:** one search provider behind a small interface, off by default, with the key kept on the server and limits
-on use.
-
-**To decide**
-- The provider: a paid API or a self-hosted engine such as SearXNG.
-- Privacy: queries can contain private details and leave the network with an outside provider.
-- Results are untrusted text that agents read, so they need size limits and clear marking.
+**Decided**
+- The provider is a SearXNG of the owner's: no account and no costs. It is off until its address is set.
+- Each person's agents get 60 searches in 10 minutes, and the answers are cut to size.
 
 ## 3. Artifacts
 

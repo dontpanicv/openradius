@@ -14,6 +14,8 @@ type SettingsShape = {
 	readonly dataDir: string;
 	/** Whether browsers reach the server over https, so its cookies are `Secure` and `__Host-`. */
 	readonly secure: boolean;
+	/** The SearXNG that agents' web searches go to, if there is one. */
+	readonly searxng: string | undefined;
 	/** How long an access token lasts. */
 	readonly accessSeconds: number;
 };
@@ -54,6 +56,7 @@ export function readSettings(env: Environment): SettingsShape {
 		listen: listen(env.OPENRADIUS_LISTEN || "127.0.0.1:8787"),
 		dataDir: resolve(env.OPENRADIUS_DATA || "./data"),
 		secure: tunnel.scheme === "https:",
+		searxng: env.OPENRADIUS_SEARXNG ? address(env.OPENRADIUS_SEARXNG, "OPENRADIUS_SEARXNG") : undefined,
 		// For the tests, which can't wait an hour for a refresh.
 		accessSeconds: Number(env.OPENRADIUS_TEST_ACCESS_SECONDS || 60 * 60),
 	};
@@ -71,6 +74,12 @@ function origin(env: Environment, name: string): string {
 	const value = required(env, name).replace(/\/$/, "");
 	if (!URL.canParse(value) || new URL(value).origin !== value) fail(`${name} must be an origin`);
 	return allowed(new URL(value), name).origin;
+}
+
+/** The address of another service of the owner's. */
+function address(value: string, name: string): string {
+	if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) fail(`${name} must be an http(s) address`);
+	return value;
 }
 
 function wildcard(env: Environment, name: string): SettingsShape["tunnel"] {
