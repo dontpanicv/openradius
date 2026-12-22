@@ -1,0 +1,57 @@
+// One-time sign-in links, as a Better Auth plugin. The first one makes the owner's account; later ones sign a person in
+// on another device, where they add a passkey. The token travels in the link's fragment, so it reaches no log, and
+// opening the link uses nothing up: only the page's post does.
+
+import type { BetterAuthPlugin } from "better-auth";
+import { APIError, createAuthEndpoint } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
+import * as z from "zod";
+import { hashOf } from "../../platform/random.ts";
+
+/** How a link's token is stored: as the hash, under Better Auth's `verification` table. */
+export function linkIdentifier(token: string): string {
+	return `sign-in-link:${hashOf(token)}`;
+}
+
+/** A link's value when it makes the owner's account instead of signing someone in. */
+export const NEW_OWNER = "new-owner";
+
+export type SignInLinkOptions = {
+	/** Makes the owner's account named `name`, unless there is one already. */
+	readonly makeOwner: (name: string) => Promise<string | undefined>;
+};
+
+const Body = z.object({ token: z.string().max(128), name: z.string().trim().min(1).max(100).optional() });
+
+export const signInLink = ({ makeOwner }: SignInLinkOptions) =>
+	({
+		id: "sign-in-link",
+		endpoints: {
+			/** What a link does, without using it up. */
+			checkSignInLink: createAuthEndpoint("/sign-in-link/check", { method: "POST", body: Body }, async (ctx) => {
+				const found = await ctx.context.internalAdapter.findVerificationValue(linkIdentifier(ctx.body.token));
+				if (!found || found.expiresAt < new Date()) throw gone();
+				return ctx.json({ kind: found.value === NEW_OWNER ? "new-owner" : "sign-in" });
+			}),
+			/** Uses a link up and signs its person in. */
+			redeemSignInLink: createAuthEndpoint("/sign-in-link/redeem", { method: "POST", body: Body }, async (ctx) => {
+				const { token, name } = ctx.body;
+				const { internalAdapter } = ctx.context;
+				const found = await internalAdapter.findVerificationValue(linkIdentifier(token));
+				if (found?.value === NEW_OWNER && name === undefined) throw new APIError("BAD_REQUEST");
+				const taken = await internalAdapter.consumeVerificationValue(linkIdentifier(token));
+				if (!taken) throw gone();
+				const id = taken.value === NEW_OWNER ? await makeOwner(name ?? "") : taken.value;
+				const user = id === undefined ? null : await internalAdapter.findUserById(id);
+				if (!user) throw gone();
+				const session = await internalAdapter.createSession(user.id);
+				await setSessionCookie(ctx, { session, user });
+				return ctx.json({ signedIn: true });
+			}),
+		},
+		rateLimit: [{ pathMatcher: (path) => path.startsWith("/sign-in-link/"), window: 60, max: 20 }],
+	}) satisfies BetterAuthPlugin;
+
+function gone(): APIError {
+	return new APIError("NOT_FOUND", { message: "This link was used or has expired." });
+}

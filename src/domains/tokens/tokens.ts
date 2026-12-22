@@ -1,0 +1,207 @@
+// Access and refresh tokens of Pis and machines.
+//
+// Better Auth has an OAuth provider, but it answers a replayed refresh token by deleting every token its client has for
+// that user. All of a person's Pis are one client, so one Pi restored from a backup would sign out all the others. Here
+// a replay ends its own grant only.
+//
+// A refresh token is exchanged once. The new one is `fresh` until its client is seen using it; until then the old one
+// is answered again, since the first answer may have been lost on the way. Once a new one was used, the old one coming
+// back means two clients hold it: the grant ends.
+
+import { and, eq, lt, ne } from "drizzle-orm";
+import { Context, Effect, Layer } from "effect";
+import { Changes } from "../../platform/changes.ts";
+import { Database } from "../../platform/database.ts";
+import { hashOf, newId, newSecret } from "../../platform/random.ts";
+import type { Client } from "./clients.ts";
+import { accessToken, grant, refreshToken } from "./schema.ts";
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+
+const ACCESS_MS = HOUR;
+
+/** A Pi that was off for this long signs in again. */
+const REFRESH_MS = 180 * DAY;
+
+/** How long exchanged tokens are kept to notice a replay. */
+const SPENT_MS = 30 * DAY;
+
+/** How exact a grant's "last seen" is. */
+const SEEN_MS = 60_000;
+
+/** What a sign-in or a refresh answers. */
+export type TokenSet = {
+	readonly access: string;
+	readonly refresh: string;
+	readonly expiresIn: number;
+	readonly scope: string;
+};
+
+/** Whom a bearer stands for: the person, and the grant it is of. */
+export type Bearer = { readonly person: string; readonly grant: string; readonly client: string };
+
+export type Grant = {
+	readonly id: string;
+	readonly client: string;
+	readonly createdAt: number;
+	readonly seenAt: number;
+};
+
+type TokensShape = {
+	/** A new grant of `person` to `client`. */
+	readonly issue: (client: Client, person: string, scope: string) => TokenSet;
+	/** New tokens for refresh token `token` of `client`; `undefined` when it is none, too old or replayed. */
+	readonly refresh: (client: string, token: string) => TokenSet | undefined;
+	/** Whom access token `token` stands for, if it does. */
+	readonly bearer: (token: string) => Bearer | undefined;
+	/** Whether `grant` still stands. */
+	readonly stands: (grant: string) => boolean;
+	readonly grantsOf: (person: string) => readonly Grant[];
+	readonly revoke: (grant: string) => void;
+	/** Ends the grant that `token` (of either kind) belongs to, if any. */
+	readonly revokeByToken: (client: string, token: string) => void;
+	/** Calls `listener` with each grant that ends. */
+	readonly onRevoke: (listener: (grant: string) => void) => void;
+	readonly changes: Changes;
+};
+
+export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/tokens/Tokens") {
+	static readonly layer = Layer.effect(
+		Tokens,
+		Effect.map(Database, (db) => {
+			const changes = new Changes();
+			const revokeListeners: ((grant: string) => void)[] = [];
+
+			const give = (grantId: string, parent: string | null, scope: string): TokenSet => {
+				const [access, refresh] = [newSecret(), newSecret()];
+				const now = Date.now();
+				db.insert(refreshToken)
+					.values({ hash: hashOf(refresh), grantId, parent, state: "fresh", createdAt: now })
+					.run();
+				db.insert(accessToken)
+					.values({ hash: hashOf(access), refresh: hashOf(refresh), expiresAt: now + ACCESS_MS })
+					.run();
+				return { access, refresh, expiresIn: ACCESS_MS / 1000, scope };
+			};
+
+			/** The client holds `token`: other answers given in its place are void. */
+			const confirm = (token: typeof refreshToken.$inferSelect): void => {
+				if (token.state !== "fresh") return;
+				db.update(refreshToken).set({ state: "used" }).where(eq(refreshToken.hash, token.hash)).run();
+				if (token.parent === null) return;
+				const siblings = and(
+					eq(refreshToken.parent, token.parent),
+					eq(refreshToken.state, "fresh"),
+					ne(refreshToken.hash, token.hash),
+				);
+				for (const { hash } of db.select({ hash: refreshToken.hash }).from(refreshToken).where(siblings).all()) {
+					db.delete(accessToken).where(eq(accessToken.refresh, hash)).run();
+					db.update(refreshToken).set({ state: "dropped" }).where(eq(refreshToken.hash, hash)).run();
+				}
+			};
+
+			const revoke = (id: string): void => {
+				if (db.delete(grant).where(eq(grant.id, id)).run().changes === 0) return;
+				for (const listener of revokeListeners) listener(id);
+				changes.tell();
+			};
+
+			/** Whether refresh token `token`, exchanged before, may be answered again. */
+			const answerLost = (hash: string): boolean =>
+				db
+					.select({ state: refreshToken.state })
+					.from(refreshToken)
+					.where(eq(refreshToken.parent, hash))
+					.all()
+					.every(({ state }) => state === "fresh");
+
+			const prune = (grantId: string, now: number): void => {
+				db.delete(accessToken).where(lt(accessToken.expiresAt, now)).run();
+				db.delete(refreshToken)
+					.where(
+						and(
+							eq(refreshToken.grantId, grantId),
+							ne(refreshToken.state, "used"),
+							lt(refreshToken.createdAt, now - SPENT_MS),
+							ne(refreshToken.state, "fresh"),
+						),
+					)
+					.run();
+			};
+
+			return Tokens.of({
+				issue: (client, person, scope) => {
+					const id = newId("grt");
+					const now = Date.now();
+					db.insert(grant)
+						.values({ id, userId: person, clientId: client.id, scope, createdAt: now, seenAt: now })
+						.run();
+					changes.tell();
+					return give(id, null, scope);
+				},
+				refresh: (client, token) => {
+					const now = Date.now();
+					const found = db
+						.select()
+						.from(refreshToken)
+						.innerJoin(grant, eq(grant.id, refreshToken.grantId))
+						.where(and(eq(refreshToken.hash, hashOf(token)), eq(grant.clientId, client)))
+						.get();
+					if (found === undefined || found.refresh_token.createdAt < now - REFRESH_MS) return undefined;
+					const { refresh_token: held, grant: of } = found;
+					if (held.state === "dropped" || (held.state === "spent" && !answerLost(held.hash))) {
+						revoke(of.id);
+						return undefined;
+					}
+					return db.transaction(() => {
+						confirm(held);
+						db.update(refreshToken).set({ state: "spent" }).where(eq(refreshToken.hash, held.hash)).run();
+						prune(of.id, now);
+						return give(of.id, held.hash, of.scope);
+					});
+				},
+				bearer: (token) => {
+					const now = Date.now();
+					const found = db
+						.select()
+						.from(accessToken)
+						.innerJoin(refreshToken, eq(refreshToken.hash, accessToken.refresh))
+						.innerJoin(grant, eq(grant.id, refreshToken.grantId))
+						.where(eq(accessToken.hash, hashOf(token)))
+						.get();
+					if (found === undefined || found.access_token.expiresAt <= now) return undefined;
+					confirm(found.refresh_token);
+					const { id, userId, clientId, seenAt } = found.grant;
+					if (seenAt < now - SEEN_MS) db.update(grant).set({ seenAt: now }).where(eq(grant.id, id)).run();
+					return { person: userId, grant: id, client: clientId };
+				},
+				stands: (id) => db.select({ id: grant.id }).from(grant).where(eq(grant.id, id)).get() !== undefined,
+				grantsOf: (person) =>
+					db
+						.select()
+						.from(grant)
+						.where(eq(grant.userId, person))
+						.orderBy(grant.createdAt)
+						.all()
+						.map(({ id, clientId, createdAt, seenAt }) => ({ id, client: clientId, createdAt, seenAt })),
+				revoke,
+				revokeByToken: (client, token) => {
+					const hash = hashOf(token);
+					const refresh =
+						db.select({ refresh: accessToken.refresh }).from(accessToken).where(eq(accessToken.hash, hash)).get()
+							?.refresh ?? hash;
+					const found = db
+						.select({ id: grant.id })
+						.from(refreshToken)
+						.innerJoin(grant, eq(grant.id, refreshToken.grantId))
+						.where(and(eq(refreshToken.hash, refresh), eq(grant.clientId, client)))
+						.get();
+					if (found !== undefined) revoke(found.id);
+				},
+				onRevoke: (listener) => void revokeListeners.push(listener),
+				changes,
+			});
+		}),
+	);
+}

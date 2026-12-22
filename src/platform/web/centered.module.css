@@ -1,0 +1,10 @@
+.page {
+	display: grid;
+	place-items: center;
+	min-block-size: 100dvh;
+	padding: var(--semantic-dimension-space-padding-xx-large) var(--semantic-dimension-space-padding-x-large);
+}
+
+.column {
+	inline-size: min(var(--semantic-dimension-size-max-width-popover), 100%);
+}

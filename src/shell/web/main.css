@@ -1,0 +1,37 @@
+@layer reset, elanor;
+
+@import "@earendil-works/elanor-fonts/niphra-sans.css";
+@import "@earendil-works/elanor-fonts/niphra-serif.css";
+@import "@earendil-works/elanor-fonts/niphra-mono.css";
+@import "@earendil-works/design-tokens/pi.css";
+@import "@earendil-works/elanor-react/elanor.min.css";
+
+@layer reset {
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+
+	body {
+		margin: 0;
+	}
+}
+
+/* As Pi Roam does with the same brand, so both look alike around each other. */
+:root {
+	--semantic-font-family-ui: var(--primitive-font-family-sans-serif);
+
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* Base UI's setup: popups cover the window on iOS and lie over the app. */
+body {
+	position: relative;
+}
+
+#root {
+	isolation: isolate;
+}

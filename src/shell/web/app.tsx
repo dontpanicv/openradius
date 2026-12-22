@@ -1,0 +1,79 @@
+// The web app: which page an address is, and what each is made of.
+
+import { useHold, useWatch } from "@earendil-works/chord/react";
+import { Button, Container, Page, PageHeader } from "@earendil-works/elanor-react";
+import { useCallback, useMemo } from "react";
+import { Account } from "../../domains/accounts/contract.ts";
+import { AddDeviceSection, PasskeysSection, signOut } from "../../domains/accounts/web.ts";
+import type { ListedServer } from "../../domains/directory/contract.ts";
+import { ServersSections, useServers } from "../../domains/directory/web.ts";
+import { AuthorizePage, DevicePage, OtherConnectionsSection } from "../../domains/tokens/web.ts";
+import { ForwardPage, PiPage } from "../../domains/viewing/web.ts";
+import { Centered } from "../../platform/web/centered.tsx";
+import { linkTo, usePath } from "../../platform/web/routes.ts";
+import styles from "./app.module.css";
+
+const PI_PATH = /^\/pi\/([^/]+)\/([0-9a-f-]{36})(?:\/|$)/;
+
+export function App() {
+	const path = usePath();
+	const servers = useServers();
+	const organization = useWatch(useHold(Account, {})?.organization)?.id;
+	const addressOf = useCallback((server: string) => `/pi/${organization}/${server}`, [organization]);
+	const addressOfListed = useCallback((server: ListedServer) => addressOf(server.id), [addressOf]);
+	const [, inOrganization, server] = PI_PATH.exec(path) ?? [];
+
+	if (path === "/device") return <DevicePage />;
+	if (path === "/authorize") return <AuthorizePage />;
+	if (organization === undefined) return null;
+	if (server !== undefined) {
+		return (
+			<PiPage
+				key={server}
+				base={`/pi/${inOrganization}/${server}`}
+				server={server}
+				servers={servers}
+				addressOf={addressOfListed}
+			/>
+		);
+	}
+	switch (path) {
+		case "/":
+			return <Home servers={servers} addressOf={addressOfListed} />;
+		case "/forward":
+			return <ForwardPage addressOf={addressOf} />;
+		default:
+			return (
+				<Centered title="There is no such page">
+					<Button render={<a {...linkTo("/")} />} nativeButton={false}>
+						All Pis
+					</Button>
+				</Centered>
+			);
+	}
+}
+
+function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: (server: ListedServer) => string }) {
+	const { servers, addressOf } = props;
+	const listed = useMemo(() => new Set((servers ?? []).map(({ connection }) => connection)), [servers]);
+	return (
+		<Container render={<main />} className={styles.home}>
+			<Page>
+				<PageHeader.Root>
+					<PageHeader.Row>
+						<PageHeader.Title level={1}>OpenRadius</PageHeader.Title>
+						<PageHeader.Actions>
+							<Button hierarchy="secondary" onClick={() => void signOut()}>
+								Sign out
+							</Button>
+						</PageHeader.Actions>
+					</PageHeader.Row>
+				</PageHeader.Root>
+				<ServersSections addressOf={addressOf} />
+				{servers === undefined ? null : <OtherConnectionsSection listed={listed} />}
+				<PasskeysSection />
+				<AddDeviceSection />
+			</Page>
+		</Container>
+	);
+}

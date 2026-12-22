@@ -1,0 +1,54 @@
+.page {
+	position: fixed;
+	inset: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+.frame {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	border: 0;
+}
+
+.cover {
+	position: absolute;
+	inset: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+/* What the device's own edges take, read as padding: CSS alone knows it. */
+.probe {
+	position: absolute;
+	visibility: hidden;
+	padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+	pointer-events: none;
+}
+
+/* In the middle of Pi Roam's own bar: 44px high in a window, 48px on a phone, where Pi's rail button comes first. The
+ * sizes are the host bridge's, given to the page as such (`BAR` in pi-page.tsx). */
+/* stylelint-disable design-tokens/no-hardcoded-token-values -- the bridge names these sizes in pixels */
+.switcher {
+	position: absolute;
+	inset-block-start: env(safe-area-inset-top);
+	inset-inline-start: calc(env(safe-area-inset-left) + var(--semantic-dimension-space-padding-small));
+	display: flex;
+	align-items: center;
+	block-size: 44px;
+}
+
+@media (width < 48rem) {
+	.switcher {
+		inset-inline-start: calc(env(safe-area-inset-left) + 48px);
+		block-size: 48px;
+	}
+}
+/* stylelint-enable design-tokens/no-hardcoded-token-values */
+
+.name {
+	overflow: hidden;
+	max-inline-size: 25vw;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

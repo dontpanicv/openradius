@@ -1,0 +1,60 @@
+{
+	"name": "openradius",
+	"version": "0.0.0",
+	"private": true,
+	"description": "A self-hosted roaming server for Pi Roam",
+	"license": "MIT",
+	"repository": "github:dontpanicv/openradius",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"volta": {
+		"node": "26.15.1"
+	},
+	"scripts": {
+		"build": "node scripts/build-web.ts",
+		"start": "node src/main.ts serve",
+		"check": "biome check . && tsc && depcruise src && stylelint 'src/**/*.css' && secretlint '**/*' && node scripts/check-private.ts",
+		"format": "biome check --write . && stylelint --fix 'src/**/*.css'",
+		"test": "vitest run --project unit",
+		"test:e2e": "npm run build && vitest run --project e2e",
+		"db:generate": "drizzle-kit generate",
+		"prepare": "git config core.hooksPath .githooks || true"
+	},
+	"dependencies": {
+		"@better-auth/passkey": "1.7.31",
+		"@earendil-works/chord": "1.11.0",
+		"@effect/platform-node": "4.2.1",
+		"better-auth": "1.7.31",
+		"drizzle-orm": "1.0.0-rc.6",
+		"effect": "4.2.1",
+		"ws": "8.23.2",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.11",
+		"@earendil-works/design-tokens": "0.2.3",
+		"@earendil-works/elanor-fonts": "0.3.0",
+		"@earendil-works/elanor-icons-react": "0.1.0",
+		"@earendil-works/elanor-react": "0.3.0",
+		"@earendil-works/pi-roam": "1.11.0",
+		"@earendil-works/stylelint-plugin-design-tokens": "0.1.2",
+		"@effect/vitest": "4.2.1",
+		"@secretlint/secretlint-rule-preset-recommend": "13.1.0",
+		"@types/node": "26.6.12",
+		"@types/react": "19.2.14",
+		"@types/react-dom": "19.2.3",
+		"@types/ws": "8.18.1",
+		"dependency-cruiser": "18.9.1",
+		"drizzle-kit": "1.0.0-rc.6",
+		"esbuild": "0.28.2",
+		"playwright": "1.66.1",
+		"react": "19.3.0",
+		"react-dom": "19.3.0",
+		"secretlint": "15.1.0",
+		"stylelint": "17.16.0",
+		"typescript": "7.1.2",
+		"vitest": "5.1.2"
+	}
+}
