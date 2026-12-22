@@ -2,6 +2,7 @@
 // goes on where the one before ended.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { send } from "../support/http.ts";
 import { ECHO, startModel } from "../support/model.ts";
 import {
 	ask,
@@ -97,14 +98,16 @@ describe("a Pi in a browser", () => {
 	it("is out of reach once its owner signs out", async () => {
 		const frame = me.page.frames().find((one) => one.url().includes(".tun."))!;
 		const address = new URL(frame.url()).origin;
-		const response = () => me.context.request.get(address, { maxRedirects: 0, headers: { accept: "text/html" } });
-		expect((await response()).status()).toBe(200);
+		// By hand: the system need not know names under localhost, as a browser does.
+		const cookie = (await me.context.cookies(address)).map(({ name, value }) => `${name}=${value}`).join("; ");
+		const response = () => send(server, address, { headers: { cookie, "sec-fetch-mode": "navigate" } });
+		expect((await response()).statusCode).toBe(200);
 		await me.page.goto(server.shell);
 		await me.page.getByRole("button", { name: "Sign out" }).click();
 		await me.page.getByRole("button", { name: "Sign in with a passkey" }).waitFor();
 		const refused = await response();
-		expect(refused.status()).toBe(302);
-		expect(refused.headers().location).toContain("/pi/forward?");
+		expect(refused.statusCode).toBe(302);
+		expect(refused.headers.location).toContain("/pi/forward?");
 	});
 
 	it("is signed out and gone from the list once it is removed", async () => {
