@@ -1,11 +1,13 @@
-// The command: runs the server, or prints a one-time link for the owner.
+// The command: runs the server, prints a one-time link for the owner, or copies the database.
 
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
+import { backup as copyDatabase } from "node:sqlite";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Layer } from "effect";
-import { Command } from "effect/cli";
+import { Argument, Command } from "effect/cli";
 import { accountsLayer, serverLayer } from "./app.ts";
 import { Accounts } from "./domains/accounts/index.ts";
+import { Database } from "./platform/database.ts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -23,8 +25,21 @@ const link = Command.make("link", {}, () =>
 	),
 );
 
+const backup = Command.make(
+	"backup",
+	{ file: Argument.String("file").pipe(Argument.withDescription("Where the copy goes: a file that isn't there yet")) },
+	({ file }) =>
+		Effect.gen(function* () {
+			if (existsSync(file)) return yield* Effect.fail(new Error(`${file} is there already`));
+			const { $client } = yield* Database;
+			yield* Effect.promise(() => copyDatabase($client, file));
+			chmodSync(file, 0o600);
+			yield* Console.log(`Copied to ${file}. It holds what signs people and Pis in: keep it as safe as the server.`);
+		}).pipe(Effect.provide(accountsLayer(process.env))),
+).pipe(Command.withDescription("Copy the database, also while the server runs"));
+
 Command.make("openradius").pipe(
-	Command.withSubcommands([serve, link]),
+	Command.withSubcommands([serve, link, backup]),
 	Command.run({ version: "0.0.0" }),
 	Effect.provide(NodeServices.layer),
 	NodeRuntime.runMain,

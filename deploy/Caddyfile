@@ -1,0 +1,14 @@
+# Caddy in front of OpenRadius. Put your own names here; they are the ones in .env.
+#
+# The wildcard needs a DNS challenge, so Caddy has to be built with your DNS provider's module
+# (https://caddyserver.com/docs/automatic-https#dns-challenge). The same challenge works for a server that only a
+# private network reaches.
+#
+# Leave access logs off: the addresses of invite links and of pages being opened hold secrets.
+
+radius.example.com, app.example.com, *.tun.example.com {
+	tls {
+		dns cloudflare {env.DNS_API_TOKEN}
+	}
+	reverse_proxy 127.0.0.1:8787
+}

@@ -1,7 +1,7 @@
 // A TLS proxy in front of the server, as Caddy is in life: https and wss on names of its own, plain HTTP behind.
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, request as httpRequest, type IncomingMessage } from "node:http";
 import { createServer } from "node:https";
 import { type AddressInfo, connect } from "node:net";
@@ -27,6 +27,18 @@ export async function startTlsProxy(cleanup: Cleanup, port: number, target: numb
 	execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", ...files, ...subject], {
 		stdio: "ignore",
 	});
+	// With CADDY=<path of caddy> it is Caddy itself, with the file from deploy/.
+	if (process.env.CADDY) {
+		const config = join(folder, "Caddyfile");
+		const example = readFileSync(new URL("../../deploy/Caddyfile", import.meta.url), "utf8")
+			.replaceAll(/^.*example\.com.* \{$/gm, `${NAMES.map((name) => `${name}:${port}`).join(", ")} {\n\tbind 127.0.0.1`)
+			.replace(/tls \{[^}]*\}\n\t\}/, `tls ${certificate} ${key}`)
+			.replace("127.0.0.1:8787", `127.0.0.1:${target}`);
+		writeFileSync(config, `{\n\tadmin off\n\tauto_https disable_redirects\n}\n${example}`);
+		const caddy = spawn(process.env.CADDY, ["run", "--config", config], { stdio: ["ignore", "ignore", "inherit"] });
+		cleanup.add(() => void caddy.kill());
+		return { port, certificate };
+	}
 	const pass = (request: IncomingMessage) => {
 		const headers = {
 			...request.headers,

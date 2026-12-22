@@ -12,7 +12,9 @@ import { migrate } from "drizzle-orm/node-sqlite/migrator";
 import { Context, Effect, Layer } from "effect";
 import { Settings } from "./settings.ts";
 
-export class Database extends Context.Service<Database, NodeSQLiteDatabase>()("openradius/platform/Database") {
+export class Database extends Context.Service<Database, NodeSQLiteDatabase & { readonly $client: DatabaseSync }>()(
+	"openradius/platform/Database",
+) {
 	static readonly layer = Layer.effect(
 		Database,
 		Effect.gen(function* () {

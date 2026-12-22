@@ -46,7 +46,7 @@ export function LinkPage() {
 			return (
 				<Centered
 					title="This link no longer works"
-					text="It was used or has expired. Make a new one in your account, or with “openradius link” on the server."
+					text="It was used or has expired. Make a new one in your account, or with “npm run link” on the server."
 				/>
 			);
 		case "new-owner":

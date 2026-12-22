@@ -1,0 +1,26 @@
+# systemd, on Linux. Copy to /etc/systemd/system/, then: systemctl daemon-reload && systemctl enable --now openradius
+#
+# It expects a user "openradius" who owns the checkout in /opt/openradius, with .env and the data folder in it.
+
+[Unit]
+Description=OpenRadius
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=openradius
+WorkingDirectory=/opt/openradius
+ExecStart=/usr/bin/env node src/main.ts serve
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=2
+UMask=0077
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/openradius/data
+
+[Install]
+WantedBy=multi-user.target

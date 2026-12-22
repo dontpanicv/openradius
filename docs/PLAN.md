@@ -105,7 +105,7 @@ and `schema.ts` (foreign keys). `src/platform` is shared and knows no domain. Th
 
 ## Milestones
 
-Each ends with an automated test against the real client, updated docs and a pushed commit. **Done: 0 to 6** (2 but for the
+Each ends with an automated test against the real client, updated docs and a pushed commit. **Done: 0 to 7** (2 but for the
 owner trying the real app).
 
 0. **Foundation.** Project setup, checks in CI, configuration. A test harness that starts a real Pi in a throwaway home
@@ -123,4 +123,5 @@ owner trying the real app).
    when an invited person joins, comes back later, and is locked out once removed.*
 6. **Members.** Member accounts, roster and groups, "Shared with you", joining by link with an account.
 7. **Release.** Threat model, limits tested under load, setup guide with example proxy and service files, backup and
-   restore, upgrade notes, and a scheduled check against new Pi Roam releases.
+   restore, upgrade notes, and a scheduled check against new Pi Roam releases ([SETUP.md](SETUP.md),
+   [SECURITY.md](SECURITY.md)).

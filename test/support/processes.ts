@@ -92,6 +92,10 @@ export type TestServer = {
 	readonly stop: (signal?: NodeJS.Signals) => Promise<void>;
 	/** A one-time link, as `openradius link` prints it. */
 	readonly link: () => Promise<string>;
+	/** Copies its database to a new file, as an owner does. */
+	readonly backup: (file: string) => Promise<void>;
+	/** The folder of its database. */
+	readonly data: string;
 };
 
 /** Whether something listens on `port`. */
@@ -130,6 +134,8 @@ export async function startServer(cleanup: Cleanup, more: NodeJS.ProcessEnv = {}
 		start,
 		stop: (signal) => program.stop(signal),
 		link: async () => (await run(process.execPath, ["src/main.ts", "link"], { env })).stdout.trim(),
+		backup: async (file) => void (await run(process.execPath, ["src/main.ts", "backup", file], { env })),
+		data: env.OPENRADIUS_DATA,
 	};
 }
 
