@@ -10,7 +10,9 @@ radius.example.com, app.example.com, *.tun.example.com {
 	tls {
 		dns cloudflare {env.DNS_API_TOKEN}
 	}
-	# Browsers come by https from then on, also when somebody types a name without it.
+	# Browsers come by https from then on, also when somebody types a name without it. It counts for each name once it was
+	# visited, and each Pi has a name of its own. To have it for all from the start, when everything under your domain is
+	# on https: answer for the domain itself (example.com) too, with "max-age=31536000; includeSubDomains".
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8787
 }
