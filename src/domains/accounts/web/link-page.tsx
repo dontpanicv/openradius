@@ -4,7 +4,7 @@ import { Centered } from "../../../platform/web/centered.tsx";
 import { addPasskey, authClient, deviceName } from "./auth-client.ts";
 
 type Step =
-	| { readonly kind: "checking" | "gone" | "new-owner" | "sign-in" }
+	| { readonly kind: "checking" | "gone" | "new-owner" | "new-member" | "sign-in" }
 	| { readonly kind: "passkey"; readonly problem?: string };
 
 /** The token of this one-time link, kept once the address no longer shows it. */
@@ -17,7 +17,7 @@ export function LinkPage() {
 	useEffect(() => {
 		history.replaceState(null, "", "/link");
 		void authClient.signInLink.check({ token }).then(({ data }) => {
-			setStep({ kind: data === null ? "gone" : data.kind === "new-owner" ? "new-owner" : "sign-in" });
+			setStep({ kind: data?.kind ?? "gone" });
 		});
 	}, []);
 
@@ -50,8 +50,16 @@ export function LinkPage() {
 				/>
 			);
 		case "new-owner":
+		case "new-member":
 			return (
-				<Centered title="Welcome to OpenRadius" text="You are the first one here, so this server will be yours.">
+				<Centered
+					title="Welcome to OpenRadius"
+					text={
+						step.kind === "new-owner"
+							? "You are the first one here, so this server will be yours."
+							: "Make your account: it opens Pis that are shared with you, and connects your own."
+					}
+				>
 					<Form onFormSubmit={(values) => void redeem(String(values.name))}>
 						<Stack align="stretch">
 							<Field.Root name="name">

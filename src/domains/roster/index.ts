@@ -9,12 +9,16 @@ import { answered, checked, json, Refusal } from "../../platform/api.ts";
 import { Accounts, type Person } from "../accounts/index.ts";
 import { authenticated } from "../tokens/index.ts";
 
+/** Radius's built-in groups, which a Pi can share with as a whole. */
+const OWNERS = { id: "@owners", name: "Owners" };
+const MEMBERS = { id: "@members", name: "Members" };
+
 const member = ({ id, name, owner }: Person) => ({
 	user_id: id,
 	email: `${id}@openradius.invalid`,
 	display_name: name,
 	role: owner ? "owner" : "member",
-	groups: [],
+	groups: [{ id: owner ? OWNERS.id : MEMBERS.id }],
 });
 
 const Path = Schema.Struct({ organization: Schema.String, member: Schema.optional(Schema.String) });
@@ -44,7 +48,7 @@ export const rosterRoutes = Layer.unwrap(
 		});
 
 		const members = Effect.map(inOrganization, () => json({ ok: true, members: people().map(member) }));
-		const groups = Effect.map(inOrganization, () => json({ ok: true, groups: [] }));
+		const groups = Effect.map(inOrganization, () => json({ ok: true, groups: [OWNERS, MEMBERS] }));
 
 		return Layer.mergeAll(
 			HttpRouter.add("GET", "/v1/context", answered(context)),

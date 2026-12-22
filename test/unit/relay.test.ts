@@ -32,7 +32,7 @@ async function setUp(viewer = ann) {
 	const tokens = app.tokens(ann);
 	const host = await connected(app, tokens.access, { server, query: { channel_tickets: "1", name: "Desk" } });
 	const origin = String(host.headers["x-radius-origin"]);
-	if (viewer !== ann) app.get(Directory).report(server, [viewer]);
+	if (viewer !== ann) app.get(Directory).report(server, [viewer], []);
 	return { server, tokens, host, origin, cookie: await view(server, viewer) };
 }
 
@@ -322,7 +322,7 @@ describe("a view", () => {
 		const response = await answer;
 		const cut = new Promise((resolve) => response.on("error", resolve));
 		response.resume();
-		app.get(Directory).report(server, []);
+		app.get(Directory).report(server, [], []);
 		await cut;
 		expect((await send(app, origin, { headers: { cookie } })).statusCode).toBe(401);
 	});
@@ -348,6 +348,93 @@ describe("a view", () => {
 			headers: { authorization: `Bearer ${access}` },
 		});
 		expect(answer.status).toBe(404);
+	});
+});
+
+describe("an invite link's pass", () => {
+	const PREFIX = "/_pi-roam/invite/";
+
+	/** A Pi of Ann's that takes people by link, and someone on their way in. */
+	async function onTheWay() {
+		const server = randomUUID();
+		const host = await connected(app, app.tokens(ann).access, { server, query: { join_prefix: PREFIX } });
+		const join = new URL(String(host.headers["x-radius-join-url"]));
+		const api = `/api/join/${join.pathname.split("/").at(-1)}`;
+		const enter = (headers: Record<string, string>, as = "guest") => {
+			const body = Buffer.from(JSON.stringify({ token: "id.secret", as }));
+			return send(app, app.shell, { method: "POST", path: api, headers, body });
+		};
+		const answer = await enter({ origin: app.shell });
+		const url = new URL((JSON.parse(String(await bodyOf(answer))) as { url: string }).url);
+		const taken = await send(app, url.origin, { path: url.pathname + url.search });
+		expect(taken.headers.location).toBe(`${PREFIX}id.secret`);
+		const pass = String(taken.headers["set-cookie"]).split(";")[0]!;
+		return { server, host, api, enter, origin: url.origin, pass };
+	}
+
+	it("opens the invite page and what lies under it, and nothing else", async () => {
+		const { host, origin, pass } = await onTheWay();
+		const load = (path: string) => send(app, origin, { path, headers: { cookie: pass, "sec-fetch-mode": "navigate" } });
+		for (const path of [
+			"/",
+			"/_pi-roam/",
+			`${PREFIX}../sign-in/radius/`,
+			`${PREFIX}%2e%2e/x`,
+			`${PREFIX}..%2fx`,
+			`${PREFIX}a%5c..`,
+		]) {
+			expect((await load(path)).statusCode).toBe(302);
+		}
+		expect(host.messages.some(({ type }) => type === "connection_open")).toBe(false);
+		void load(`${PREFIX}id.secret`).catch(() => {});
+		expect((await host.opened()).principal).toMatchObject({ kind: "joining" });
+	});
+
+	it("makes a guest of the request the Pi admits, and of no other", async () => {
+		const { server, host, origin, pass } = await onTheWay();
+		const post = async (seen: number, admit: (id: string) => string) => {
+			const headers = { cookie: pass, origin };
+			const answer = send(app, origin, { method: "POST", path: PREFIX, headers });
+			const { connection_id: id, principal } = await host.opened(seen);
+			const admitted = [["x-radius-admit", admit((principal as { id: string }).id)]];
+			host.say({ type: "response", connection_id: id, status: 200, headers: admitted });
+			host.send(id, "end");
+			return (await answer).headers["set-cookie"]?.[0]?.split(";")[0];
+		};
+		expect(await post(0, () => randomUUID())).toBeUndefined();
+		let admission = "";
+		const guest = await post(1, (id) => {
+			admission = id;
+			return id;
+		});
+		expect(guest).toMatch(/^openradius\.guest=/);
+		const visit = () => send(app, origin, { headers: { cookie: guest!, "sec-fetch-mode": "navigate" } });
+		const visiting = visit();
+		const opened = await host.opened(2);
+		expect(opened.principal).toEqual({ kind: "guest", id: admission });
+		host.say({ type: "connection_close", connection_id: opened.connection_id, code: 1011 });
+		await visiting;
+		// The Pi's report names them, then no longer: their access is over at once.
+		app.get(Directory).report(server, [], [admission]);
+		app.get(Directory).report(server, [], []);
+		const ended = await visit();
+		expect(ended.statusCode).toBe(403);
+		expect(String(await bodyOf(ended))).toContain("Your access to this Pi has ended. Ask ann");
+		// A guest is one at this Pi alone.
+		const elsewhere = await setUp();
+		const headers = { cookie: guest!, "sec-fetch-mode": "navigate" };
+		expect((await send(app, elsewhere.origin, { headers })).statusCode).toBe(302);
+	});
+
+	it("is given to the shell's own page alone", async () => {
+		const { enter, origin, api } = await onTheWay();
+		expect((await enter({ origin })).statusCode).toBe(403);
+		expect((await enter({})).statusCode).toBe(403);
+		expect((await enter({ origin: app.shell }, "account")).statusCode).toBe(401);
+		const info = await send(app, app.shell, { path: api });
+		expect(JSON.parse(String(await bodyOf(info)))).toMatchObject({ standing: "ready", owner: "ann", me: null });
+		const gone = await send(app, app.shell, { path: "/api/join/0000" });
+		expect(JSON.parse(String(await bodyOf(gone)))).toEqual({ standing: "gone", me: null });
 	});
 });
 

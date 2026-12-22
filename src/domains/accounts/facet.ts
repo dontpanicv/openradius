@@ -1,12 +1,31 @@
-import { constant } from "@earendil-works/chord";
+import { constant, forbidden } from "@earendil-works/chord";
 import { Effect } from "effect";
+import { followed } from "../../platform/changes.ts";
 import { defineFacet, personOf } from "../../platform/chord.ts";
 import { Accounts } from "./accounts.ts";
-import { Account } from "./contract.ts";
+import { Account, People } from "./contract.ts";
 
-/** Serves `Account`. */
+/** Serves `Account` and `People`. */
 export const accountsFacet = Effect.map(Accounts, (accounts) =>
 	defineFacet((host) => {
+		host.serve(People, (_params, caller, self) => {
+			const isOwner = () => accounts.person(personOf(caller).id)?.owner === true;
+			const checkOwner = () => {
+				if (!isOwner()) throw forbidden("Only the owner of this server changes who has an account.");
+			};
+			return {
+				people: followed(self, accounts.changes, () => (isOwner() ? accounts.people().map((one) => ({ ...one })) : [])),
+				add: async () => {
+					checkOwner();
+					return accounts.memberLink();
+				},
+				remove: async ({ id }) => {
+					checkOwner();
+					accounts.remove(id);
+					return null;
+				},
+			};
+		});
 		host.serve(Account, (_params, caller) => {
 			const person = accounts.person(personOf(caller).id);
 			return {

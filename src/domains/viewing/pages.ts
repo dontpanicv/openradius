@@ -22,7 +22,9 @@ export type Notice = {
 	readonly framer: string;
 };
 
-/** The headers and the HTML of a page that says one thing. `text` is this server's own, never a request's. */
+const ESCAPED: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+
+/** The headers and the HTML of a page that says one thing. */
 function page({ text, again, script, framer }: Notice) {
 	const headers = {
 		"content-type": "text/html; charset=utf-8",
@@ -42,7 +44,7 @@ function page({ text, again, script, framer }: Notice) {
 	const html =
 		`<!doctype html><html lang="en"><meta charset="utf-8"><title>OpenRadius</title>` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1"><style>${STYLE}</style>` +
-		`<p>${text}</p>${script === undefined ? "" : `<script>${script}</script>`}</html>`;
+		`<p>${text.replace(/[&<>"]/g, (character) => ESCAPED[character] ?? "")}</p>${script === undefined ? "" : `<script>${script}</script>`}</html>`;
 	return { headers, html };
 }
 

@@ -94,7 +94,11 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 				answers.set(request, addressHeaders(settings, row));
 				hosts.handleUpgrade(request, socket, head, (open) => {
 					const tickets = url.searchParams.get("channel_tickets") === "1";
-					const link: HostLink = new HostLink(open, { server: id, grant: bearer.grant, tickets }, () => gone(link));
+					const asked = url.searchParams.get("join_prefix") ?? "";
+					const joinPrefix = /^(\/[\w-]+){1,4}\/$/.test(asked) ? asked : undefined;
+					const link: HostLink = new HostLink(open, { server: id, grant: bearer.grant, tickets, joinPrefix }, () =>
+						gone(link),
+					);
 					connected(link);
 				});
 			};

@@ -44,7 +44,13 @@ type Entry = { readonly listener: ChannelListener; readonly holder: Holder; read
 type Waiting = { readonly ticket: string | undefined; readonly paired: (socket: WebSocket) => void };
 
 /** What a host is, from its connect. */
-export type HostFacts = { readonly server: string; readonly grant: string; readonly tickets: boolean };
+export type HostFacts = {
+	readonly server: string;
+	readonly grant: string;
+	readonly tickets: boolean;
+	/** The path its invite page and all it needs lie under (none: it takes no one by link). */
+	readonly joinPrefix: string | undefined;
+};
 
 /** The most channels of each kind one host has open: a person's few browsers stay far below. */
 const CHANNELS_MAX = { http: 512, ws: 128 } as const;

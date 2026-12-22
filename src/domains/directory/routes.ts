@@ -57,7 +57,8 @@ export const directoryRoutes = Layer.unwrap(
 
 		const report = Effect.gen(function* () {
 			const row = yield* own;
-			directory.report(row.id, (yield* jsonBody(Report)).users);
+			const { users, admissions } = yield* jsonBody(Report);
+			directory.report(row.id, users, admissions);
 			return noContent;
 		});
 

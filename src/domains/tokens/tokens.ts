@@ -14,6 +14,7 @@ import { Changes } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
 import { hashOf, newId, newSecret } from "../../platform/random.ts";
 import { Settings } from "../../platform/settings.ts";
+import { Accounts } from "../accounts/index.ts";
 import type { Client } from "./clients.ts";
 import { accessToken, grant, refreshToken } from "./schema.ts";
 
@@ -81,6 +82,7 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 		Effect.gen(function* () {
 			const db = yield* Database;
 			const { accessSeconds } = yield* Settings;
+			const accounts = yield* Accounts;
 			const changes = new Changes();
 			const revokeListeners: ((grant: string) => void)[] = [];
 
@@ -141,6 +143,12 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 					.run();
 			};
 
+			const grantsOf = (person: string) =>
+				db.select().from(grant).where(eq(grant.userId, person)).orderBy(grant.createdAt).all();
+			accounts.onRemove((person) => {
+				for (const { id } of grantsOf(person)) revoke(id);
+			});
+
 			return Tokens.of({
 				issue: (client, person, scope, server) => {
 					const id = newId("grt");
@@ -197,13 +205,7 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 				},
 				stands: (id) => db.select({ id: grant.id }).from(grant).where(eq(grant.id, id)).get() !== undefined,
 				grantsOf: (person) =>
-					db
-						.select()
-						.from(grant)
-						.where(eq(grant.userId, person))
-						.orderBy(grant.createdAt)
-						.all()
-						.map(({ id, clientId, createdAt, seenAt }) => ({ id, client: clientId, createdAt, seenAt })),
+					grantsOf(person).map(({ id, clientId, createdAt, seenAt }) => ({ id, client: clientId, createdAt, seenAt })),
 				revoke,
 				revokeByToken: (client, token) => {
 					const hash = hashOf(token);

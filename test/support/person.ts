@@ -82,7 +82,11 @@ export async function piFrame(page: Page) {
 
 /** Says `text` in the session on screen, and waits for `answer` in what the page says then; what it matched. */
 export async function ask({ page }: Pick<Person, "page">, text: string, answer: string | RegExp): Promise<string[]> {
-	const frame = await piFrame(page);
+	return sayOn(await piFrame(page), text, answer);
+}
+
+/** `ask` on the Pi's page itself: a tab's own, or in the shell's frame. */
+export async function sayOn(frame: Page | FrameLocator, text: string, answer: string | RegExp): Promise<string[]> {
 	const composer = frame.getByRole("textbox", { name: "Message" });
 	await composer.click();
 	await composer.pressSequentially(text);

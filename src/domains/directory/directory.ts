@@ -9,7 +9,7 @@ import { Changes } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
 import { randomHex } from "../../platform/random.ts";
 import { Tokens } from "../tokens/index.ts";
-import { server, serverUser } from "./schema.ts";
+import { server, serverAdmission, serverUser } from "./schema.ts";
 
 export type ServerRow = typeof server.$inferSelect;
 
@@ -37,12 +37,16 @@ type DirectoryShape = {
 	readonly isOnline: (id: string) => boolean;
 	readonly byId: (id: string) => ServerRow | undefined;
 	readonly byLabel: (label: string) => ServerRow | undefined;
+	/** The server whose join links start with `handle`. */
+	readonly byHandle: (handle: string) => ServerRow | undefined;
 	/** The servers `person` may open: their own first. */
 	readonly listFor: (person: string) => readonly Listed[];
 	readonly mayOpen: (person: string, row: ServerRow) => boolean;
 	readonly rename: (id: string, name: string) => void;
-	/** Replaces whom server `id` lets in besides its owner. */
-	readonly report: (id: string, people: readonly string[]) => void;
+	/** Replaces whom server `id` lets in besides its owner: people with an account, and guests by their admissions. */
+	readonly report: (id: string, people: readonly string[], admissions: readonly string[]) => void;
+	/** Whether server `id`'s last report lets admission `admission` in. */
+	readonly admits: (id: string, admission: string) => boolean;
 	/** Forgets server `id` and signs it out. */
 	readonly remove: (id: string) => void;
 	/** Told at every change of a server, of whom it lets in, or of its presence. */
@@ -109,6 +113,7 @@ export class Directory extends Context.Service<Directory, DirectoryShape>()("ope
 				isOnline: (id) => online.has(id),
 				byId,
 				byLabel: (label) => db.select().from(server).where(eq(server.label, label)).get(),
+				byHandle: (handle) => db.select().from(server).where(eq(server.handle, handle)).get(),
 				listFor: (person) =>
 					db
 						.selectDistinct({ server })
@@ -124,13 +129,23 @@ export class Directory extends Context.Service<Directory, DirectoryShape>()("ope
 					db.update(server).set({ name }).where(eq(server.id, id)).run();
 					changes.tell();
 				},
-				report: (id, people) => {
+				report: (id, people, admissions) => {
 					db.transaction((tx) => {
 						tx.delete(serverUser).where(eq(serverUser.serverId, id)).run();
 						for (const userId of new Set(people)) tx.insert(serverUser).values({ serverId: id, userId }).run();
+						tx.delete(serverAdmission).where(eq(serverAdmission.serverId, id)).run();
+						for (const admission of new Set(admissions)) {
+							tx.insert(serverAdmission).values({ serverId: id, admission }).run();
+						}
 					});
 					changes.tell();
 				},
+				admits: (id, admission) =>
+					db
+						.select()
+						.from(serverAdmission)
+						.where(and(eq(serverAdmission.serverId, id), eq(serverAdmission.admission, admission)))
+						.get() !== undefined,
 				remove: (id) => {
 					const row = byId(id);
 					if (row === undefined) return;

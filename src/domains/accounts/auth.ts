@@ -25,7 +25,7 @@ export type AuthOptions = SignInLinkOptions & {
 	readonly sessionEnded: (session: string) => void;
 };
 
-export function makeAuth({ settings, database, secret, makeOwner, sessionEnded }: AuthOptions) {
+export function makeAuth({ settings, database, secret, makeAccount, sessionEnded }: AuthOptions) {
 	const { shell, secure } = settings;
 	// A page on a tunnel host can set cookies for the parent domain. `__Host-` ones it can't: the browser takes those
 	// from this very host only. Better Auth's own secure prefix would come before it, so it is off.
@@ -56,7 +56,7 @@ export function makeAuth({ settings, database, secret, makeOwner, sessionEnded }
 				origin: shell,
 				authenticatorSelection: { residentKey: "required", userVerification: "required" },
 			}),
-			signInLink({ makeOwner }),
+			signInLink({ makeAccount }),
 		],
 	});
 }

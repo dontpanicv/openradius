@@ -11,7 +11,7 @@ import { connectingRoutes } from "./domains/connecting/index.ts";
 import { directoryRoutes } from "./domains/directory/index.ts";
 import { Relay } from "./domains/relay/index.ts";
 import { rosterRoutes } from "./domains/roster/index.ts";
-import { Tunnel, viewingRoutes } from "./domains/viewing/index.ts";
+import { joinRoutes, Tunnel, viewingRoutes } from "./domains/viewing/index.ts";
 import { clientAddress, json } from "./platform/api.ts";
 import { Settings } from "./platform/settings.ts";
 import { refuseUpgrade } from "./platform/upgrades.ts";
@@ -43,6 +43,9 @@ export const frontDoor = Effect.gen(function* () {
 	const gatewayHandler = yield* NodeHttpServer.makeHandler(yield* HttpRouter.toHttpEffect(gatewayRoutes), {
 		scope: yield* Effect.scope,
 	});
+	const joinHandler = yield* NodeHttpServer.makeHandler(yield* HttpRouter.toHttpEffect(joinRoutes), {
+		scope: yield* Effect.scope,
+	});
 	const [gatewayHost, shellHost] = [new URL(gateway).host, new URL(shell).host];
 
 	const server = createServer({
@@ -57,6 +60,7 @@ export const frontDoor = Effect.gen(function* () {
 		const host = request.headers.host ?? "";
 		request.headers[ADDRESS_HEADER] = clientAddress(request);
 		if (tunnel.serves(host)) tunnel.request(request, response);
+		else if (host === shellHost && request.url?.startsWith("/api/join/")) joinHandler(request, response);
 		else if (host === shellHost) site.request(request, response);
 		else if (host === gatewayHost) gatewayHandler(request, response);
 		else response.writeHead(421, { "content-type": "text/plain" }).end("No such host here.\n");

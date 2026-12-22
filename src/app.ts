@@ -6,7 +6,7 @@ import { SignIns } from "./domains/connecting/index.ts";
 import { Directory } from "./domains/directory/index.ts";
 import { Relay } from "./domains/relay/index.ts";
 import { Tokens } from "./domains/tokens/index.ts";
-import { Tunnel, Views } from "./domains/viewing/index.ts";
+import { Cookies, Entries, Guests, Tunnel, Views } from "./domains/viewing/index.ts";
 import { frontDoor } from "./front-door.ts";
 import { Database } from "./platform/database.ts";
 import { Settings } from "./platform/settings.ts";
@@ -23,7 +23,8 @@ export const accountsLayer = (env: Environment) =>
 export const serverLayer = (env: Environment) =>
 	Layer.effectDiscard(frontDoor).pipe(
 		Layer.provideMerge(Layer.mergeAll(ShellApi.layer, Site.layer, Tunnel.layer)),
-		Layer.provideMerge(Views.layer),
+		Layer.provideMerge(Entries.layer),
+		Layer.provideMerge(Layer.mergeAll(Views.layer, Guests.layer, Cookies.layer)),
 		Layer.provideMerge(Relay.layer),
 		Layer.provideMerge(SignIns.layer),
 		Layer.provideMerge(Directory.layer),

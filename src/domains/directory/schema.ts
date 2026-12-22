@@ -39,3 +39,15 @@ export const serverUser = sqliteTable(
 		index("server_user_userId_idx").on(table.userId),
 	],
 );
+
+/** The guests a server's last access report lets in. Ids no guest here has are kept: a report may come first. */
+export const serverAdmission = sqliteTable(
+	"server_admission",
+	{
+		serverId: text("server_id")
+			.notNull()
+			.references(() => server.id, { onDelete: "cascade" }),
+		admission: text("admission").notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.serverId, table.admission] })],
+);

@@ -1,7 +1,8 @@
 import { useHold, useWatch } from "@earendil-works/chord/react";
 import { DeleteIcon, DnsIcon, LaptopMacIcon } from "@earendil-works/elanor-icons-react";
-import { Button, IconButton, Modal, SkeletonText } from "@earendil-works/elanor-react";
+import { IconButton, SkeletonText } from "@earendil-works/elanor-react";
 import { type ReactNode, useState } from "react";
+import { Confirm } from "../../../platform/web/confirm.tsx";
 import { context } from "../../../platform/web/objects.ts";
 import { linkTo } from "../../../platform/web/routes.ts";
 import { Row, Rows, Titled } from "../../../platform/web/rows.tsx";
@@ -58,30 +59,15 @@ export function ServersSections({ addressOf, addMachine }: ServersSectionsProps)
 				<Rows empty="No machine is connected.">{servers.filter(({ kind }) => kind === "machine").map(row)}</Rows>
 				{addMachine}
 			</Titled>
-			<Modal.Root open={removing !== undefined} onOpenChange={(open) => (open ? undefined : setRemoving(undefined))}>
-				<Modal.Portal>
-					<Modal.Backdrop />
-					<Modal.Viewport>
-						<Modal.Popup>
-							<Modal.Title>Remove {removing?.name}?</Modal.Title>
-							<Modal.Description>
-								It is signed out, and its address and links stop working. Nothing on the computer itself is deleted.
-							</Modal.Description>
-							<Modal.Actions>
-								<Modal.Close
-									render={<Button semantic="negative" />}
-									onClick={() => {
-										if (removing) object?.remove({ id: removing.id }, context).catch(console.error);
-									}}
-								>
-									Remove
-								</Modal.Close>
-								<Modal.Close render={<Button hierarchy="secondary" />}>Cancel</Modal.Close>
-							</Modal.Actions>
-						</Modal.Popup>
-					</Modal.Viewport>
-				</Modal.Portal>
-			</Modal.Root>
+			<Confirm
+				title={removing && `Remove ${removing.name}?`}
+				text="It is signed out, and its address and links stop working. Nothing on the computer itself is deleted."
+				action="Remove"
+				confirmed={() => {
+					if (removing) object?.remove({ id: removing.id }, context).catch(console.error);
+				}}
+				close={() => setRemoving(undefined)}
+			/>
 		</>
 	);
 }

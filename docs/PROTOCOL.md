@@ -81,6 +81,13 @@ Found while building; checked against a real Pi 1.11, unless it says otherwise.
   `pub--<label>--<id>` for anyone, with no principal. The host decides whether a forward exists and is public. The
   program's cookies pass, without `Domain`. Which pages may use the owner's access is in `fetch-site.ts`: pi-env's rules,
   and stricter for files another tunnel page would load.
+- **Invite links** are `<shell>/j/<handle>/<token>`. The page offers to go on with an account of this server or without
+  one, and leads to `/__join-link?token=&path=<join prefix><token>` on the Pi's origin, which sets a pass: an hour, for
+  that prefix alone. Requests with it are the principal `joining` (a new id each) or `user` with `joining: true`. When an
+  answer admits its request's id, that id becomes a guest with a cookie of 30 days, which counts while the Pi's access
+  reports name it (30 seconds more before the first one that does).
+- **A person given a role in a Pi** finds it in their list as soon as the Pi's report names them. Pi Roam reads the
+  roster (`/v1/organizations/{org}/members`, `/groups`) at its sign-in and once a minute.
 - **Invalid messages** from a host are ignored, or end their own channel. Radius ends the whole host instead.
 - **The desktop app** asks its default Pi (`radius-pis`, `radius-open`), exchanges the grant without its `path` for a cookie
   (`204`), posts to `/_pi-roam/sign-in/radius/` and loads the page. When its cookie is over, it takes the redirect to

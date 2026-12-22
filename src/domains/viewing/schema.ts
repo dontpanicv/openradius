@@ -29,3 +29,24 @@ export const view = sqliteTable(
 		index("view_grantId_idx").on(table.grantId),
 	],
 );
+
+/**
+ * Someone who came by a Pi's invite link without an account: made when the Pi admits them, known by their cookie. It
+ * counts while the Pi's access reports name it (`server_admission` in the directory).
+ */
+export const guest = sqliteTable(
+	"guest",
+	{
+		/** The admission's id, which the Pi knows them by. */
+		id: text("id").primaryKey(),
+		hash: text("hash").notNull().unique(),
+		host: text("host").notNull(),
+		serverId: text("server_id")
+			.notNull()
+			.references(() => server.id, { onDelete: "cascade" }),
+		createdAt: integer("created_at").notNull(),
+		/** Moved on while it is used. */
+		expiresAt: integer("expires_at").notNull(),
+	},
+	(table) => [index("guest_serverId_idx").on(table.serverId)],
+);

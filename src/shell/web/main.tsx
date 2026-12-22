@@ -5,6 +5,7 @@ import { CSPProvider } from "@earendil-works/elanor-react";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { authClient, LinkPage, SignInPage } from "../../domains/accounts/web.ts";
+import { isJoinPath, JoinPage } from "../../domains/viewing/web.ts";
 import { App } from "./app.tsx";
 import { connect } from "./connection.ts";
 import "./main.css";
@@ -26,6 +27,7 @@ async function signedOut(): Promise<boolean> {
 }
 
 if (location.pathname === "/link") render(<LinkPage />);
+else if (isJoinPath(location.pathname)) render(<JoinPage />);
 else if (await signedOut()) render(<SignInPage />);
 else {
 	const { host } = await connect(async () => {

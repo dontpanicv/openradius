@@ -4,7 +4,7 @@ import { useHold, useWatch } from "@earendil-works/chord/react";
 import { Button, Container, Page, PageHeader } from "@earendil-works/elanor-react";
 import { useCallback, useMemo } from "react";
 import { Account } from "../../domains/accounts/contract.ts";
-import { AddDeviceSection, PasskeysSection, signOut } from "../../domains/accounts/web.ts";
+import { AddDeviceSection, PasskeysSection, PeopleSection, signOut } from "../../domains/accounts/web.ts";
 import { AddMachine, AuthorizePage, DevicePage, OtherConnectionsSection } from "../../domains/connecting/web.ts";
 import type { ListedServer } from "../../domains/directory/contract.ts";
 import { ServersSections, useServers } from "../../domains/directory/web.ts";
@@ -71,6 +71,7 @@ function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: 
 				</PageHeader.Root>
 				<ServersSections addressOf={addressOf} addMachine={<AddMachine />} />
 				{servers === undefined ? null : <OtherConnectionsSection listed={listed} />}
+				<PeopleSection />
 				<PasskeysSection />
 				<AddDeviceSection />
 			</Page>
