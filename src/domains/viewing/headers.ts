@@ -27,7 +27,7 @@ const RELAY_NAME = /^x-(radius|pi-radius|openradius)-/;
 const ADDRESS_NAME = /^(forwarded|x-forwarded-.+|x-real-ip|via)$/;
 
 /** This server's cookies, under both their names. */
-const OWN_COOKIE = /^(__Host-)?openradius\./;
+const OWN_COOKIE = /^\s*(__Host-)?openradius\./i;
 
 /** Node's flat list of headers as pairs, as they came. */
 function pairsOf(request: IncomingMessage): [string, string][] {
@@ -73,10 +73,22 @@ export function programAnswerHeaders(headers: HeaderPairs): HeaderPairs {
 		const lower = name.toLowerCase();
 		if (!passes(name) || FAR_REACHING.has(lower)) return [];
 		if (lower !== "set-cookie") return [[name, value]];
-		if (OWN_COOKIE.test(value)) return [];
-		// Without `Domain` a cookie is its host's alone; with one it would go to every other forward and to the shell.
-		return [[name, value.replace(/;\s*domain=[^;]*/gi, "")]];
+		const cookie = ownCookie(value);
+		return cookie === undefined ? [] : [[name, cookie]];
 	});
+}
+
+/**
+ * `Set-Cookie` value `value` for its host alone, read as browsers read it: spaces around names count for nothing.
+ * Without `Domain` a cookie is its host's; with one it would go to every other forward and to the shell. One without a
+ * name comes back as whatever its value says, this server's own cookies too, so it is dropped (`undefined`).
+ */
+function ownCookie(value: string): string | undefined {
+	const [pair = "", ...attributes] = value.split(";").map((part) => part.trim());
+	const name = pair.slice(0, Math.max(0, pair.indexOf("="))).trim();
+	if (name === "" || OWN_COOKIE.test(name)) return undefined;
+	const kept = attributes.filter((attribute) => attribute.split("=")[0]!.trim().toLowerCase() !== "domain");
+	return [pair, ...kept].join("; ");
 }
 
 /** The value of cookie `name`, if the browser sent exactly one. */

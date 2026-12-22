@@ -329,6 +329,14 @@ describe("a view", () => {
 
 	it("ends when its browser leaves", async () => {
 		const { origin, cookie } = await setUp();
+		// Not when another page of the same site has it leave, nor does one use up the browser's attempts.
+		const other = { "sec-fetch-site": "same-site", "sec-fetch-mode": "no-cors" };
+		const forced = await send(app, origin, { path: "/__leave", headers: { cookie, ...other } });
+		expect(forced.statusCode).toBe(403);
+		for (let more = 0; more < 70; more++) {
+			expect((await send(app, origin, { path: "/__grant?token=x", headers: other })).statusCode).toBe(403);
+		}
+		expect((await send(app, origin, { path: "/__grant?token=x", headers: {} })).statusCode).toBe(403);
 		const left = await send(app, origin, { path: "/__leave", headers: { cookie } });
 		expect(left.headers).toMatchObject({ location: app.shell });
 		expect(String(left.headers["set-cookie"])).toContain("Max-Age=0");

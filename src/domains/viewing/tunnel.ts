@@ -15,7 +15,7 @@ import { HEADERS_MAX, type HttpFailure, PATH_MAX, Relay, relayHttp, relaySocket,
 import { Tokens } from "../tokens/index.ts";
 import { Cookies } from "./cookies.ts";
 import { Entries } from "./entry.ts";
-import { isFramed, isNavigation } from "./fetch-site.ts";
+import { isFramed, isNavigation, mayChangeWho } from "./fetch-site.ts";
 import { Guests, PASS_MS } from "./guests.ts";
 import { answerNotice, type Notice } from "./pages.ts";
 import { VIEW_MS, Views } from "./views.ts";
@@ -86,11 +86,11 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 				query: URLSearchParams,
 				kind: "view" | "pass",
 			) => {
+				if (!mayChangeWho(request, shell)) return notice(response, 403, "Another page may not open this link.");
+				// Counted after that: other pages must not use up what this browser may try.
 				if (exchanges.take(clientAddress(request)) > 0) return notice(response, 429, "Too many attempts.");
 				const [token, host] = [query.get("token") ?? "", request.headers.host ?? ""];
-				// Another site must not sign a browser in here as someone it chose.
-				const foreign = request.headers["sec-fetch-site"] === "cross-site";
-				const value = foreign ? undefined : (kind === "view" ? views : guests).exchange(token, host);
+				const value = (kind === "view" ? views : guests).exchange(token, host);
 				if (value === undefined) return notice(response, 403, "This link was used or has expired.");
 				const cookie = cookies.set(kind, value, kind === "view" ? VIEW_MS : PASS_MS);
 				const headers = { "set-cookie": cookie, "cache-control": "no-store" };
@@ -101,6 +101,7 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 			};
 
 			const leave = (request: IncomingMessage, response: ServerResponse) => {
+				if (!mayChangeWho(request, shell)) return notice(response, 403, "Another page may not sign you out.");
 				const [view, guest] = [cookies.read(request, "view"), cookies.read(request, "guest")];
 				if (view !== undefined) views.leave(view);
 				if (guest !== undefined) guests.leave(guest);

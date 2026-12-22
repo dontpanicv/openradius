@@ -2,7 +2,7 @@
 
 import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
-import { isOwnRequest, mayUseForward } from "../../src/domains/viewing/fetch-site.ts";
+import { isOwnRequest, mayChangeWho, mayUseForward } from "../../src/domains/viewing/fetch-site.ts";
 import { programAnswerHeaders, programRequestHeaders } from "../../src/domains/viewing/headers.ts";
 
 const settings = { tunnel: { scheme: "https:", suffix: "tun.example.com" } } as const;
@@ -72,5 +72,54 @@ describe("a forward's program", () => {
 			["Set-Cookie", "a=1; Path=/; Secure"],
 			["x-kept", "yes"],
 		]);
+	});
+});
+
+describe("who this browser is at an origin", () => {
+	const shell = "https://app.example.com";
+	const may = (headers: Record<string, string>) => mayChangeWho(asked(headers), shell);
+
+	it("changes for the web app, the origin itself, the address bar and programs", () => {
+		expect(may({})).toBe(true);
+		expect(may({ "sec-fetch-site": "none" })).toBe(true);
+		expect(may({ "sec-fetch-site": "same-origin" })).toBe(true);
+		expect(may({ "sec-fetch-site": "same-site", referer: `${shell}/` })).toBe(true);
+	});
+
+	it("changes for no other page, whatever it leaves out", () => {
+		const load = { "sec-fetch-mode": "navigate" };
+		const others: Record<string, string>[] = [
+			{},
+			{ referer: `${at(other)}/` },
+			{ origin: "null" },
+			{ referer: `${shell}.evil.example/` },
+		];
+		for (const from of others) {
+			expect(may({ "sec-fetch-site": "same-site", ...load, ...from })).toBe(false);
+		}
+		expect(may({ "sec-fetch-site": "cross-site", ...load, referer: `${shell}/` })).toBe(false);
+	});
+});
+
+describe("a program's cookie", () => {
+	const kept = (value: string) => programAnswerHeaders([["set-cookie", value]]).map(([, cookie]) => cookie);
+
+	it("is its host's alone, however its attributes are written", () => {
+		for (const domain of ["Domain=example.com", "domain =example.com", "DOMAIN\t= example.com", " Domain", "Domain="]) {
+			expect(kept(`a=b; ${domain}; Path=/x; Secure`)).toEqual(["a=b; Path=/x; Secure"]);
+		}
+		expect(kept("domain=mine; Path=/")).toEqual(["domain=mine; Path=/"]);
+	});
+
+	it("is never one of this server's", () => {
+		for (const value of [
+			" openradius.view=x",
+			"OpenRadius.view=x",
+			"__Host-openradius.guest =x",
+			"=openradius.view=x",
+			"openradius.view",
+		]) {
+			expect(kept(value)).toEqual([]);
+		}
 	});
 });

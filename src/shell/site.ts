@@ -49,8 +49,9 @@ export class Site extends Context.Service<
 			const pageHeaders = {
 				"content-type": "text/html; charset=utf-8",
 				"cache-control": "no-cache",
-				// Some addresses hold a code; none leaves this origin.
-				"referrer-policy": "same-origin",
+				// Some addresses hold a code; none leaves this origin. The origin itself does: tunnel origins know by it that a
+				// request is from this app, and not from another page of the same site.
+				"referrer-policy": "strict-origin-when-cross-origin",
 				"x-content-type-options": "nosniff",
 				"content-security-policy": [
 					"default-src 'none'",

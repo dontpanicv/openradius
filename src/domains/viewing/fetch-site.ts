@@ -18,6 +18,17 @@ export function isFramed(request: IncomingMessage): boolean {
 	return request.headers["sec-fetch-dest"] === "iframe";
 }
 
+/**
+ * Whether a request may change who this browser is at its origin: sign it in by an address, or out. Such a request comes
+ * from the origin itself, from `shell`, from no page at all or from a program that is no browser. Any other page could
+ * sign people out, or in as someone it chose. A page can hide that it sent a request, but not say it was another.
+ */
+export function mayChangeWho(request: IncomingMessage, shell: string): boolean {
+	const site = request.headers["sec-fetch-site"];
+	if (site === undefined || site === "none" || site === "same-origin") return true;
+	return site === "same-site" && (request.headers.origin ?? refererOrigin(request)) === shell;
+}
+
 /** Whether a request to a Pi's page at `origin` is from that page, or loads it. */
 export function isOwnRequest(request: IncomingMessage, origin: string, upgrade: boolean): boolean {
 	const from = request.headers.origin;
