@@ -17,7 +17,9 @@ Pi, Pi Roam and Radius. It implements the parts of Radius's protocol that the op
 - **Dev server links**, private or public
 - **Invites** for people with or without an account
 
-Not planned: models and inference, MCP tools, web search, artifacts, billing.
+Later, maybe: MCP tools, web search, artifacts and backup ([roadmap](docs/ROADMAP.md)).
+
+Not planned: models and inference, billing.
 
 ## Good to know
 

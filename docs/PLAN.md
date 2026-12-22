@@ -7,8 +7,10 @@ and domain. Unmodified Pi Roam servers, the Pi Roam desktop app and `pi-env` age
 
 **In scope:** sign-in, directory, relay, web addresses for each Pi, machines, dev server links, invites, member accounts.
 
-**Out of scope:** models and inference, MCP tools, web search, artifacts, billing, backups to Radius, hosting for
-strangers. `/v1/config` answers with no models only if a client needs an answer.
+**Later, not part of this plan:** MCP tools, web search, artifacts and backup. See [ROADMAP.md](ROADMAP.md).
+
+**Out of scope:** models and inference, billing, hosting for strangers. `/v1/config` answers with no models only if a
+client needs an answer.
 
 ## Facts found so far
 
