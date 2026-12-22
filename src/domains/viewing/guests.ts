@@ -42,8 +42,8 @@ const UNREPORTED_MS = 30_000;
 /** How many guests one pass makes: one, and more when the answer with the cookie was lost. */
 const GUESTS_PER_PASS = 3;
 
-/** A guest nobody named and nobody used for this long is forgotten. */
-const UNUSED_MS = 60 * 60_000;
+/** A guest whose access ended is forgotten after this, when they came on their first day alone. */
+const UNUSED_MS = 2 * DAY;
 
 type GuestsShape = {
 	/** An address that takes `joiner` to server `row`'s invite page at `path`, once. */
@@ -135,7 +135,12 @@ export class Guests extends Context.Service<Guests, GuestsShape>()("openradius/v
 						.from(guest)
 						.where(and(eq(guest.hash, hashOf(cookie)), eq(guest.host, host), gt(guest.expiresAt, Date.now())))
 						.get(),
-				stands: ({ id, serverId }) => directory.admits(serverId, id) || (unreported.get(id)?.until ?? 0) > Date.now(),
+				stands: ({ id, serverId }) => {
+					// Not by the Pi's word alone: a guest who left, or whose time is over, has no row any more.
+					const here = and(eq(guest.id, id), gt(guest.expiresAt, Date.now()));
+					if (db.select({ id: guest.id }).from(guest).where(here).get() === undefined) return false;
+					return directory.admits(serverId, id) || (unreported.get(id)?.until ?? 0) > Date.now();
+				},
 				renew: ({ id, expiresAt }) => {
 					if (expiresAt > Date.now() + GUEST_MS - DAY) return false;
 					db.update(guest)

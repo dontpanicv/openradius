@@ -126,7 +126,12 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 			const enrollments = new ExpiringMap<Enrollment>(ENROLLMENT_MS, 1_000);
 
 			/** Registers machine `id` as `person`'s, with tokens for it alone. */
-			const connectMachine = (person: string, id: string, scope: string, name: string | undefined) => {
+			const connectMachine = (
+				person: string,
+				id: string,
+				scope: string,
+				name: string | undefined,
+			): Effect.Effect<Connected, Refusal> => {
 				const client = clientOf("pi-env")!;
 				if (!SERVER_ID.test(id)) return Effect.fail(refuse("invalid_request"));
 				if (directory.byId(id) !== undefined) return Effect.fail(refuse("server_id_claimed"));
@@ -251,21 +256,16 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 					};
 				},
 				redeemEnrollment: Effect.fnUntraced(function* (code, server, name) {
-					const enrollment = enrollments.get(code);
+					const enrollment = enrollments.take(code);
 					if (enrollment === undefined) return yield* refuse("invalid_grant");
 					// A Pi that was signed out leaves no way in behind.
-					const { grant } = enrollment;
+					const { person, grant } = enrollment;
 					if (grant !== undefined && !tokens.stands(grant)) return yield* refuse("invalid_grant");
 					const given = name === undefined ? undefined : serverName(name);
-					// The code stays good for another try when the machine's id is taken.
-					const connected = yield* connectMachine(
-						enrollment.person,
-						server,
-						"host offline_access",
-						given ?? enrollment.name,
+					// The code is good for another try when the machine's id is taken.
+					return yield* connectMachine(person, server, "host offline_access", given ?? enrollment.name).pipe(
+						Effect.tapError(() => Effect.sync(() => enrollments.set(code, enrollment))),
 					);
-					enrollments.take(code);
-					return connected;
 				}),
 			});
 		}),

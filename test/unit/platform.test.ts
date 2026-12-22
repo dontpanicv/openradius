@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Accounts } from "../../src/domains/accounts/index.ts";
 import { isLoopbackRedirect } from "../../src/domains/tokens/clients.ts";
 import { SlowBodies } from "../../src/front-door.ts";
+import { attemptKey } from "../../src/platform/api.ts";
 import { Changes } from "../../src/platform/changes.ts";
 import { AttemptLimit, ExpiringMap } from "../../src/platform/limits.ts";
 import { newUserCode, normalUserCode } from "../../src/platform/random.ts";
@@ -166,5 +167,15 @@ describe("a request's body that stops coming", () => {
 		expect(going.destroy).not.toHaveBeenCalled();
 		expect(done.destroy).not.toHaveBeenCalled();
 		vi.useRealTimers();
+	});
+});
+
+describe("whom attempts count for", () => {
+	it("is an address, and for IPv6 its network", () => {
+		expect(attemptKey("192.0.2.7")).toBe("192.0.2.7");
+		expect(attemptKey("::ffff:192.0.2.7")).toBe("::ffff:192.0.2.7");
+		expect(attemptKey("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2");
+		expect(attemptKey("2001:db8:1:2::9")).toBe("2001:db8:1:2");
+		expect(attemptKey("2001:db8::9")).toBe("2001:db8:0:0");
 	});
 });

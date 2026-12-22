@@ -78,6 +78,18 @@ describe("an artifact", () => {
 		await expect(call(ann, "content_read", { slug: id, version: 1 })).rejects.toThrow();
 	});
 
+	it("shows others its newest version alone: the ones before may have been private", async () => {
+		const { id } = await publish(ann, { content: "draft" });
+		await call(ann, "versions_publish", { slug: id, content_type: "text/html", content: "final" });
+		await call(ann, "visibility_update", { slug: id, visibility: "organization" });
+		expect(await call(ben, "content_read", { slug: id })).toMatchObject({ content: "final" });
+		await expect(call(ben, "content_read", { slug: id, version: 1 })).rejects.toThrow();
+		expect(((await call(ben, "read", { slug: id })) as { versions: unknown[] }).versions).toHaveLength(1);
+		const old = app.get(ArtifactPages).open(ben, id, 1)!;
+		expect((await load(old)).status).toBe(404);
+		expect(await call(ann, "content_read", { slug: id, version: 1 })).toMatchObject({ content: "draft" });
+	});
+
 	it("has a size, a time to live, and no public ones", async () => {
 		await expect(publish(ann, { content: "x".repeat(4 * 1024 * 1024 + 1) })).rejects.toThrow("Too large");
 		await expect(publish(ann, { visibility: "public" })).rejects.toThrow();

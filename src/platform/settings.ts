@@ -114,8 +114,8 @@ function allowed(url: URL, name: string): URL {
 }
 
 function listen(value: string): SettingsShape["listen"] {
-	const match = /^(.+):(\d{1,5})$/.exec(value);
+	const match = /^(\[[0-9a-f:.]+\]|[^:\s]+):(\d{1,5})$/i.exec(value);
 	const port = Number(match?.[2]);
-	if (match === null || port > 65_535) fail("OPENRADIUS_LISTEN must be <address>:<port>");
+	if (match === null || port === 0 || port > 65_535) fail("OPENRADIUS_LISTEN must be <address>:<port>");
 	return { host: match[1]!.replace(/^\[|\]$/g, ""), port };
 }

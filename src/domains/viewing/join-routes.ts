@@ -3,7 +3,7 @@
 
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest } from "effect/http";
-import { answered, checked, json, jsonBody, Refusal } from "../../platform/api.ts";
+import { answered, attemptKey, checked, json, jsonBody, Refusal } from "../../platform/api.ts";
 import { AttemptLimit } from "../../platform/limits.ts";
 import { Settings } from "../../platform/settings.ts";
 import { Accounts, ADDRESS_HEADER } from "../accounts/index.ts";
@@ -39,7 +39,7 @@ export const joinRoutes = Layer.unwrap(
 
 		const asked = Effect.gen(function* () {
 			const request = yield* HttpServerRequest.HttpServerRequest;
-			const retryAfter = attempts.take(request.headers[ADDRESS_HEADER] ?? "");
+			const retryAfter = attempts.take(attemptKey(request.headers[ADDRESS_HEADER] ?? ""));
 			if (retryAfter > 0) return yield* new Refusal({ status: 429, error: "rate_limited", retryAfter });
 			const { handle } = yield* checked(Path, yield* HttpRouter.params);
 			const row = directory.byHandle(handle);

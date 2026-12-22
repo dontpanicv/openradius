@@ -2,7 +2,7 @@
 
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest } from "effect/http";
-import { answered, formBody, json, jsonBody, Refusal } from "../../platform/api.ts";
+import { answered, attemptKey, formBody, json, jsonBody, Refusal } from "../../platform/api.ts";
 import { AttemptLimit } from "../../platform/limits.ts";
 import { Settings } from "../../platform/settings.ts";
 import { Accounts, ADDRESS_HEADER } from "../accounts/index.ts";
@@ -40,7 +40,7 @@ const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const limited = (limit: AttemptLimit) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest;
-		const retryAfter = limit.take(request.headers[ADDRESS_HEADER] ?? "");
+		const retryAfter = limit.take(attemptKey(request.headers[ADDRESS_HEADER] ?? ""));
 		if (retryAfter > 0) return yield* new Refusal({ status: 429, error: "rate_limited", retryAfter });
 	});
 

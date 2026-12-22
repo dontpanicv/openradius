@@ -4,7 +4,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { Context, Effect, Layer } from "effect";
-import { clientAddress } from "../../platform/api.ts";
+import { attemptKey, clientAddress } from "../../platform/api.ts";
 import { AttemptLimit } from "../../platform/limits.ts";
 import { safeRoute } from "../../platform/route.ts";
 import { Settings } from "../../platform/settings.ts";
@@ -23,7 +23,8 @@ import { VIEW_MS, Views } from "./views.ts";
 type TunnelShape = {
 	/** Whether `host` (with its port) is a tunnel origin's. */
 	readonly serves: (host: string) => boolean;
-	readonly request: (request: IncomingMessage, response: ServerResponse) => void;
+	/** Answers `request`; `relayed` is called when the relay takes it, which then follows how its body comes. */
+	readonly request: (request: IncomingMessage, response: ServerResponse, relayed: () => void) => void;
 	readonly upgrade: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
 };
 
@@ -88,7 +89,7 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 			) => {
 				if (!mayChangeWho(request, shell)) return notice(response, 403, "Another page may not open this link.");
 				// Counted after that: other pages must not use up what this browser may try.
-				if (exchanges.take(clientAddress(request)) > 0) return notice(response, 429, "Too many attempts.");
+				if (exchanges.take(attemptKey(clientAddress(request))) > 0) return notice(response, 429, "Too many attempts.");
 				const [token, host] = [query.get("token") ?? "", request.headers.host ?? ""];
 				const value = (kind === "view" ? views : guests).exchange(token, host);
 				if (value === undefined) return notice(response, 403, "This link was used or has expired.");
@@ -120,7 +121,7 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 
 			return Tunnel.of({
 				serves: (host) => host.endsWith(`.${tunnel.suffix}`),
-				request: (request, response) => {
+				request: (request, response, relayed) => {
 					const host = tunnelHost(settings, request.headers.host ?? "");
 					if (host === undefined) return notice(response, 404, "There is nothing here.");
 					const wrong = malformed(request);
@@ -144,6 +145,7 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 							if (link === undefined) return notice(response, 503, "This computer is offline.", { again: true });
 							const fail = (failure: HttpFailure) =>
 								notice(response, STATUS[failure], WORDS[failure], failure === "failed" ? { again: true } : {});
+							relayed();
 							return relayHttp({ link, opening, holder, request, response, headers: answer, fail });
 						}
 					}

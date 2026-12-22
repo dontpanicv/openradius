@@ -27,13 +27,20 @@ describe("refresh tokens", () => {
 		expect(refresh(second.refresh)).toBeDefined();
 	});
 
-	it("have a few answers at most, however often one is asked again", () => {
-		const first = app.tokens(app.person("many"));
-		for (let more = 0; more < 50; more++) refresh(first.refresh);
-		const given = eq(refreshToken.parent, hashOf(first.refresh));
-		expect(app.get(Database).select().from(refreshToken).where(given).all().length).toBeLessThanOrEqual(4);
-		// The newest is the one its client goes on with.
-		expect(bearer(refresh(first.refresh)!.access)).toBeDefined();
+	it("are answered a few times at most: asked more often, their sign-in ends", () => {
+		const first = app.tokens(ann);
+		const answers = Array.from({ length: 10 }, () => refresh(first.refresh));
+		expect(answers.every((answer) => answer !== undefined)).toBe(true);
+		expect(refresh(first.refresh)).toBeUndefined();
+		expect(bearer(answers.at(-1)!.access)).toBeUndefined();
+	});
+
+	it("are not kept without end once they were exchanged", () => {
+		let { refresh: token, grant } = app.tokens(ann);
+		for (let more = 0; more < 130; more++) token = refresh(token)!.refresh;
+		const kept = app.get(Database).select().from(refreshToken).where(eq(refreshToken.grantId, grant)).all();
+		expect(kept.length).toBeLessThan(110);
+		expect(refresh(token)).toBeDefined();
 	});
 
 	it("are answered again when the answer was lost", () => {

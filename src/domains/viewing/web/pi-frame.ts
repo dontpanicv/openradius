@@ -49,7 +49,7 @@ export class PiFrame {
 
 	constructor(frame: HTMLIFrameElement, path: string, values: Values, parts: FrameParts) {
 		this.#frame = frame;
-		this.#path = path;
+		this.#path = isRoute(path) ? path : "/";
 		this.#values = values;
 		this.#parts = parts;
 		addEventListener("message", this.#received);
@@ -161,7 +161,13 @@ export class PiFrame {
 	async #renew(): Promise<void> {
 		if (Date.now() - this.#renewed < RENEW_MS || this.#origin === undefined) return;
 		try {
-			const url = new URL((await this.#parts.open("/")) ?? "");
+			const opened = await this.#parts.open("/");
+			if (opened === null) {
+				// Asked again when the next one is due: the page itself says when its cookie is over.
+				this.#renewed = Date.now();
+				return;
+			}
+			const url = new URL(opened);
 			url.searchParams.delete("path");
 			await fetch(url, { mode: "no-cors", credentials: "include" });
 			this.#renewed = Date.now();

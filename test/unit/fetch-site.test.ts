@@ -123,3 +123,19 @@ describe("a program's cookie", () => {
 		}
 	});
 });
+
+describe("where a visitor is", () => {
+	it("is nothing a visitor can say", () => {
+		const names = ["x-forwarded-for", "x-forwarded", "forwarded", "x-real-ip", "true-client-ip", "cf-connecting-ip"];
+		const more = [
+			"x-client-ip",
+			"client-ip",
+			"fastly-client-ip",
+			"x-cluster-client-ip",
+			"x-original-forwarded-for",
+			"via",
+		];
+		const headers = Object.fromEntries([...names, ...more].map((name) => [name, "1.2.3.4"]));
+		expect(programRequestHeaders(asked({ ...headers, "x-client": "kept" }))).toEqual([["x-client", "kept"]]);
+	});
+});

@@ -29,8 +29,8 @@ const BODY_PER_MINUTE = 4096;
 const MINUTE = 60_000;
 
 /**
- * Ends requests whose bodies stopped coming. Not by a time for the whole: a Pi's backup takes as long as it takes. The
- * tunnel's are not watched here: the relay has limits of its own for them.
+ * Ends requests whose bodies stopped coming. Not by a time for the whole: a Pi's backup takes as long as it takes. Those the
+ * relay takes are let go: it has limits of its own for them.
  */
 export class SlowBodies {
 	readonly #read = new Map<IncomingMessage, { readonly bytes: number; readonly at: number }>();
@@ -40,6 +40,9 @@ export class SlowBodies {
 		this.#read.set(request, { bytes: request.socket.bytesRead, at: Date.now() });
 		request.once("close", () => this.#read.delete(request));
 	};
+
+	/** Somebody else sees to `request` from now on. */
+	readonly release = (request: IncomingMessage): void => void this.#read.delete(request);
 
 	readonly sweep = (): void => {
 		const now = Date.now();
@@ -107,9 +110,9 @@ export const frontDoor = Effect.gen(function* () {
 		const host = request.headers.host ?? "";
 		request.headers[ADDRESS_HEADER] = clientAddress(request);
 		const artifact = artifacts.artifactAt(host);
-		if (!tunnel.serves(host)) slow.watch(request);
+		slow.watch(request);
 		if (artifact !== undefined) artifacts.request(request, response, artifact);
-		else if (tunnel.serves(host)) tunnel.request(request, response);
+		else if (tunnel.serves(host)) tunnel.request(request, response, () => slow.release(request));
 		else if (host === shellHost && request.url?.startsWith("/api/join/")) joinHandler(request, response);
 		else if (host === shellHost) site.request(request, response);
 		else if (host === gatewayHost) gatewayHandler(request, response);

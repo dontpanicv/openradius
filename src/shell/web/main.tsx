@@ -29,15 +29,24 @@ async function standing(): Promise<"in" | "out" | "unknown"> {
 }
 
 async function start(): Promise<void> {
+	try {
+		await open();
+	} catch (error) {
+		console.error(error);
+		render(
+			<Centered title="This server did not answer" text="Check your connection, or try again in a moment.">
+				<Button onClick={() => void start()}>Try again</Button>
+			</Centered>,
+		);
+	}
+}
+
+async function open(): Promise<void> {
 	switch (await standing()) {
 		case "out":
 			return render(<SignInPage />);
 		case "unknown":
-			return render(
-				<Centered title="This server did not answer" text="Check your connection, or try again in a moment.">
-					<Button onClick={() => void start()}>Try again</Button>
-				</Centered>,
-			);
+			throw new Error("no word from the server");
 		case "in": {
 			const { host } = await connect(async () => {
 				const ended = (await standing()) === "out";

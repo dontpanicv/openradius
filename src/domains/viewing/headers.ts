@@ -24,7 +24,8 @@ const HOP_BY_HOP = new Set([
 const RELAY_NAME = /^x-(radius|pi-radius|openradius)-/;
 
 /** Where the browser is: a proxy's word, nothing a program needs. */
-const ADDRESS_NAME = /^(forwarded|x-forwarded-.+|x-real-ip|via)$/;
+const ADDRESS_NAME =
+	/^(via|(x-)?(original-)?forwarded(-.+)?|x-(real|remote|originating)-(ip|addr)|(.+-)?(client|connecting)-?ip(v6)?)$/;
 
 /** This server's cookies, under both their names. */
 const OWN_COOKIE = /^\s*(__Host-)?openradius\./i;

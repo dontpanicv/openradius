@@ -1,6 +1,7 @@
 // What the gateway's routes share: JSON answers, refusals, bounded bodies checked by a schema, the caller's address.
 
 import type { IncomingMessage } from "node:http";
+import { isIPv6 } from "node:net";
 import { Data, Effect, Schema, Stream } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
@@ -87,4 +88,13 @@ export function clientAddress(request: IncomingMessage): string {
 		.at(-1)
 		?.trim();
 	return loopback && forwarded ? forwarded : peer;
+}
+
+/** Whom attempts from `address` count for. One home has more IPv6 addresses than anyone could count: its network. */
+export function attemptKey(address: string): string {
+	if (!isIPv6(address) || address.startsWith("::ffff:")) return address;
+	const [head = "", tail = ""] = address.split("::");
+	const groups = [head, tail].map((part) => part.split(":").filter((group) => group !== ""));
+	const zeros = Array.from({ length: Math.max(0, 8 - groups.flat().length) }, () => "0");
+	return [...groups[0]!, ...zeros, ...groups[1]!].slice(0, 4).join(":");
 }

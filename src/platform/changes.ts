@@ -34,10 +34,12 @@ export class Changes {
 /** What `read` answers, read again at each of `changes`, as a Chord object's state. */
 export function followed<T>(self: Pick<Self, "follow">, changes: Changes, read: () => T) {
 	return self.follow<T>(async (observer, context) => {
+		// Read before it listens: a read that fails leaves nothing behind.
+		const first = read();
 		const detach = changes.listen(() => {
 			const value = read();
 			observer.advance({ kind: "value", value, ops: [["r", value as never]], retired: false }, context);
 		});
-		return { value: read(), detach };
+		return { value: first, detach };
 	});
 }

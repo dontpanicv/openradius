@@ -123,13 +123,14 @@ const show = Tool.make("artifacts_visibility_update", {
 	dependencies: [Caller],
 }).annotate(Tool.Destructive, true);
 
+/** A short time deletes it soon, so this needs as much care. */
 const keep = Tool.make("artifacts_ttl_update", {
 	description: "Have an artifact live for some time from now on.",
 	parameters: Schema.Struct({ slug: Slug, ttl_seconds: Ttl }),
 	success: One,
 	failure: Failure,
 	dependencies: [Caller],
-}).annotate(Tool.Destructive, false);
+}).annotate(Tool.Destructive, true);
 
 const remove = Tool.make("artifacts_delete", {
 	description: "Delete an artifact with all its versions, for good.",

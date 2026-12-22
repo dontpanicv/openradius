@@ -1,9 +1,9 @@
 // Artifacts: pages that agents publish for people, each with its versions and a day it is deleted.
 //
 // They lie in the database, so one copy of it holds them too. Only its maker changes one; who may see it is its maker,
-// or everyone with an account here. There are no public ones: those would need this server open to the internet.
+// or everyone with an account here, and they its newest version alone: what came before may have been private. There are no public ones: those would need this server open to the internet.
 
-import { and, count, desc, eq, gt, lt, min, or, sum } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, lt, min, or, sum } from "drizzle-orm";
 import { Context, Effect, Layer, Schedule } from "effect";
 import { Changes } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
@@ -82,12 +82,13 @@ export class Artifacts extends Context.Service<Artifacts, ArtifactsShape>()("ope
 			const own = (person: string, id: string) => and(eq(artifact.id, id), eq(artifact.userId, person), live());
 			const visible = (person: string) =>
 				and(or(eq(artifact.userId, person), eq(artifact.visibility, "organization")), live());
-			const seen = (row: typeof artifact.$inferSelect): Seen => {
-				const kept = eq(artifactVersion.artifactId, row.id);
+			/** `row` as `person` sees it: only its maker sees what came before the newest version. */
+			const seen = (person: string, row: typeof artifact.$inferSelect): Seen => {
+				if (row.userId !== person) return { ...row, oldest: row.latest };
 				const { oldest } = db
 					.select({ oldest: min(artifactVersion.version) })
 					.from(artifactVersion)
-					.where(kept)
+					.where(eq(artifactVersion.artifactId, row.id))
 					.get()!;
 				return { ...row, oldest: oldest ?? row.latest };
 			};
@@ -97,7 +98,7 @@ export class Artifacts extends Context.Service<Artifacts, ArtifactsShape>()("ope
 					.from(artifact)
 					.where(and(eq(artifact.id, id), visible(person)))
 					.get();
-				return row && seen(row);
+				return row && seen(person, row);
 			};
 
 			/** Whether `person`'s artifacts may take `more` bytes. */
@@ -157,7 +158,7 @@ export class Artifacts extends Context.Service<Artifacts, ArtifactsShape>()("ope
 						db.delete(artifactVersion)
 							.where(and(eq(artifactVersion.artifactId, row.id), old))
 							.run();
-						return seen(row);
+						return seen(person, row);
 					});
 					changed(typeof published !== "string");
 					return published;
@@ -168,28 +169,24 @@ export class Artifacts extends Context.Service<Artifacts, ArtifactsShape>()("ope
 						.from(artifact)
 						.where(visible(person))
 						.orderBy(desc(artifact.updatedAt))
-						.limit(1_000)
+						// All of them: `ARTIFACTS_MAX` bounds each person's, and one left out could not be opened.
 						.all()
-						.map(seen),
+						.map((row) => seen(person, row)),
 				find,
-				versions: (person, id) =>
-					find(person, id) === undefined
-						? []
-						: db
-								.select({
-									version: artifactVersion.version,
-									type: artifactVersion.type,
-									note: artifactVersion.note,
-									bytes: artifactVersion.bytes,
-									createdAt: artifactVersion.createdAt,
-								})
-								.from(artifactVersion)
-								.where(eq(artifactVersion.artifactId, id))
-								.orderBy(desc(artifactVersion.version))
-								.all(),
+				versions: (person, id) => {
+					const row = find(person, id);
+					if (row === undefined) return [];
+					const { version, type, note, bytes, createdAt } = artifactVersion;
+					return db
+						.select({ version, type, note, bytes, createdAt })
+						.from(artifactVersion)
+						.where(and(eq(artifactVersion.artifactId, id), gte(version, row.oldest)))
+						.orderBy(desc(version))
+						.all();
+				},
 				read: (person, id, version) => {
 					const row = find(person, id);
-					if (row === undefined) return undefined;
+					if (row === undefined || (version !== undefined && version < row.oldest)) return undefined;
 					const { type, content, version: number } = artifactVersion;
 					const at = and(eq(artifactVersion.artifactId, id), eq(number, version ?? row.latest));
 					return db.select({ type, content, version: number }).from(artifactVersion).where(at).get();

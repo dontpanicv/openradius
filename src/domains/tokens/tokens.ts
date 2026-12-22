@@ -8,7 +8,7 @@
 // is answered again, since the first answer may have been lost on the way. Once a new one was used, the old one coming
 // back means two clients hold it: the grant ends.
 
-import { and, desc, eq, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, lte, ne } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Changes, tellAll } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
@@ -26,8 +26,11 @@ const REFRESH_MS = 180 * DAY;
 /** How long exchanged tokens are kept to notice a replay. */
 const SPENT_MS = 30 * DAY;
 
-/** How many answers to one refresh token may be out: more were never needed, and a client could ask without end. */
-const ANSWERS_MAX = 4;
+/** How many answers to one refresh token may get lost. Asked more often, somebody is trying it: the grant ends. */
+const ANSWERS_MAX = 10;
+
+/** How many exchanged tokens of a grant are kept, however young: a client could exchange them without end. */
+const SPENT_MAX = 100;
 
 /** How exact a grant's "last seen" is. */
 const SEEN_MS = 60_000;
@@ -124,37 +127,31 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 			};
 
 			/** Whether refresh token `token`, exchanged before, may be answered again. */
-			const answerLost = (hash: string): boolean =>
-				db
+			const answerLost = (hash: string): boolean => {
+				const given = db
 					.select({ state: refreshToken.state })
 					.from(refreshToken)
 					.where(eq(refreshToken.parent, hash))
-					.all()
-					.every(({ state }) => state === "fresh");
-
-			/** Forgets all but the newest answers given for `hash`, so that one more fits. */
-			const forgetOldAnswers = (hash: string): void => {
-				const old = db
-					.select({ hash: refreshToken.hash })
-					.from(refreshToken)
-					.where(and(eq(refreshToken.parent, hash), eq(refreshToken.state, "fresh")))
-					.orderBy(desc(refreshToken.createdAt), desc(sql`rowid`))
-					.all()
-					.slice(ANSWERS_MAX - 1);
-				for (const { hash: given } of old) db.delete(refreshToken).where(eq(refreshToken.hash, given)).run();
+					.limit(ANSWERS_MAX)
+					.all();
+				return given.length < ANSWERS_MAX && given.every(({ state }) => state === "fresh");
 			};
 
+			/** Forgets access tokens that ended, and exchanged refresh tokens of the grant that are old or too many. */
 			const prune = (grantId: string, now: number): void => {
 				db.delete(accessToken).where(lt(accessToken.expiresAt, now)).run();
+				const exchanged = and(eq(refreshToken.grantId, grantId), inArray(refreshToken.state, ["spent", "dropped"]));
+				const surplus = db
+					.select({ createdAt: refreshToken.createdAt })
+					.from(refreshToken)
+					.where(exchanged)
+					.orderBy(desc(refreshToken.createdAt))
+					.limit(1)
+					.offset(SPENT_MAX)
+					.get();
+				const until = Math.max(now - SPENT_MS, surplus?.createdAt ?? 0);
 				db.delete(refreshToken)
-					.where(
-						and(
-							eq(refreshToken.grantId, grantId),
-							ne(refreshToken.state, "used"),
-							lt(refreshToken.createdAt, now - SPENT_MS),
-							ne(refreshToken.state, "fresh"),
-						),
-					)
+					.where(and(exchanged, lte(refreshToken.createdAt, until)))
 					.run();
 			};
 
@@ -200,7 +197,6 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 						confirm(held);
 						db.update(refreshToken).set({ state: "spent" }).where(eq(refreshToken.hash, held.hash)).run();
 						prune(of.id, now);
-						forgetOldAnswers(held.hash);
 						return give(of.id, held.hash, of.scope);
 					});
 				},

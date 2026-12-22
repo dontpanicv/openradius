@@ -45,7 +45,7 @@ export const signInLink = ({ makeAccount }: SignInLinkOptions) =>
 				const found = await internalAdapter.findVerificationValue(linkIdentifier(token));
 				if (found && isNew(found.value) && name === undefined) throw new APIError("BAD_REQUEST");
 				const taken = await internalAdapter.consumeVerificationValue(linkIdentifier(token));
-				if (!taken) throw gone();
+				if (!taken || taken.expiresAt < new Date()) throw gone();
 				const id = isNew(taken.value) ? makeAccount(taken.value, name ?? "") : taken.value;
 				const user = id === undefined ? null : await internalAdapter.findUserById(id);
 				if (!user) throw gone();

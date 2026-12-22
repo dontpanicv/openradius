@@ -83,7 +83,8 @@ export class Relay extends Context.Service<Relay, RelayShape>()("openradius/rela
 				// A machine's token names its machine; one without a name is a Pi's.
 				const own = bearer.server === (kind === "env" ? id : null);
 				if (!UUID.test(id) || bearer.client !== CLIENT[kind] || !own) return refuseUpgrade(socket, 403, "forbidden");
-				const wait = connects.take(id);
+				// By the sign-in, not the id: anyone could use up what another's Pi may try.
+				const wait = connects.take(bearer.grant);
 				if (wait > 0) return refuseUpgrade(socket, 429, "rate_limited", { "retry-after": String(wait) });
 				if (links.has(id) && url.searchParams.get("replace") !== "1") {
 					return refuseUpgrade(socket, 409, "server_connected");
