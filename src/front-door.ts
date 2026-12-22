@@ -17,6 +17,7 @@ import { Settings } from "./platform/settings.ts";
 import { refuseUpgrade } from "./platform/upgrades.ts";
 import { ShellApi } from "./shell/api.ts";
 import { Site } from "./shell/site.ts";
+import { toolRoutes } from "./tools.ts";
 
 export class ListenError extends Data.TaggedError("ListenError")<{ readonly message: string }> {}
 
@@ -31,7 +32,14 @@ const without = Layer.unwrap(
 	),
 );
 
-const gatewayRoutes = Layer.mergeAll(connectingRoutes, rosterRoutes, directoryRoutes, viewingRoutes, without);
+const gatewayRoutes = Layer.mergeAll(
+	connectingRoutes,
+	rosterRoutes,
+	directoryRoutes,
+	viewingRoutes,
+	toolRoutes,
+	without,
+);
 
 /** Listens until its scope ends. */
 export const frontDoor = Effect.gen(function* () {

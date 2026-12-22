@@ -1,8 +1,8 @@
 // The bearer check the API's routes and sockets start with.
 
-import { Effect } from "effect";
-import { HttpServerRequest } from "effect/http";
-import { Refusal } from "../../platform/api.ts";
+import { ByteSize, Context, Effect } from "effect";
+import { HttpIncomingMessage, HttpRouter, HttpServerRequest } from "effect/http";
+import { answered, Refusal } from "../../platform/api.ts";
 import { type Bearer, Tokens } from "./tokens.ts";
 
 /**
@@ -24,3 +24,25 @@ export function bearerIn(value: string | undefined, tokens: Tokens["Service"]): 
 	const token = /^Bearer ([\w-]{1,256})$/i.exec(value ?? "")?.[1];
 	return token === undefined ? undefined : tokens.bearer(token);
 }
+
+/** Whom the MCP call at hand is for: what a domain's tools ask. */
+export class Caller extends Context.Service<Caller, Bearer>()("openradius/tokens/Caller") {}
+
+/** The most bytes a call of a tool has: an artifact's text fits, escaped. */
+const CALL_MAX = "8 MiB";
+
+/** Lets a Pi's bearer through to the routes it is given to, as their `Caller`. */
+export const callers = HttpRouter.middleware<{ provides: Caller }>()(
+	Effect.map(
+		Tokens,
+		(tokens) => (route) =>
+			Effect.matchEffect(Effect.provideService(authenticated, Tokens, tokens), {
+				onFailure: (refusal) => answered(Effect.fail(refusal)),
+				onSuccess: (bearer) =>
+					route.pipe(
+						Effect.provideService(Caller, bearer),
+						Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.fromInputUnsafe(CALL_MAX)),
+					),
+			}),
+	),
+);
