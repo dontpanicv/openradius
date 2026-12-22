@@ -6,6 +6,7 @@ import { useCallback, useMemo } from "react";
 import { Account } from "../../domains/accounts/contract.ts";
 import { AddDeviceSection, PasskeysSection, PeopleSection, signOut } from "../../domains/accounts/web.ts";
 import { ArtifactPage, ArtifactsSection } from "../../domains/artifacts/web.ts";
+import { BackupsSection } from "../../domains/backups/web.ts";
 import { AddMachine, AuthorizePage, DevicePage, OtherConnectionsSection } from "../../domains/connecting/web.ts";
 import type { ListedServer } from "../../domains/directory/contract.ts";
 import { ServersSections, useServers } from "../../domains/directory/web.ts";
@@ -77,6 +78,7 @@ function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: 
 				<ServersSections addressOf={addressOf} addMachine={<AddMachine />} />
 				{servers === undefined ? null : <OtherConnectionsSection listed={listed} />}
 				<ArtifactsSection />
+				<BackupsSection />
 				<PeopleSection />
 				<PasskeysSection />
 				<AddDeviceSection />

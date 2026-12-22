@@ -44,6 +44,7 @@ export async function startApp(more: NodeJS.ProcessEnv = {}) {
 		Effect.runSync(Effect.provide(service, services) as Effect.Effect<S>);
 	return {
 		port,
+		data,
 		gateway: env.OPENRADIUS_GATEWAY,
 		shell: env.OPENRADIUS_SHELL,
 		get,

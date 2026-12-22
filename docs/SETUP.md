@@ -95,16 +95,47 @@ search:
 Then set `OPENRADIUS_SEARXNG=http://127.0.0.1:8888` in `.env` and restart. What agents search for goes from your address to
 the search engines SearXNG asks.
 
-## Backup and restore
+## Backing up your Pis (optional)
+
+Your Pis can back up their sessions here, and a new Pi can be made from that. Pi Roam 1.11 doesn't offer it in its settings
+yet, but takes it from the Pi's `pi.json` (`pi-roam paths` says where it is):
+
+```json
+{
+  "kinds": {
+    "pi.backup.backup": {
+      "value": {
+        "enabled": true,
+        "target": { "type": "radius", "settings": { "organization": "org_…" } }
+      }
+    }
+  }
+}
+```
+
+Your organization is the part after `/pi/` in the address of an open Pi. Restart the Pi, and look for **Backups** in the
+web app. **Save the Pi's recovery key**, which it shows in its settings: without it, a new Pi has to sign in to every service
+again.
+
+To make a new Pi from it, on the new computer, with the two variables from step 5 set:
+
+```sh
+pi-roam restore --radius
+```
+
+A backup on the computer the Pi runs on is lost with it. `OPENRADIUS_BACKUPS` in `.env` names another folder, on another disk
+for example.
+
+## Backup and restore of this server
 
 ```sh
 npm run backup -- /somewhere/safe/openradius-$(date +%F).sqlite
 ```
 
-It is safe while the server runs. The copy holds sign-ins, so keep it as safe as the server. It doesn't hold anything from
-your Pis. Back up `.env` too.
+It is safe while the server runs. The copy holds sign-ins, so keep it as safe as the server. It doesn't hold your
+Pis' backups, which are files in `data/backups`: copy that folder too. Back up `.env` as well.
 
-To restore: stop the server, delete the files in `data/`, copy the backup there as `openradius.sqlite`, and start the
+To restore: stop the server, delete the `openradius.sqlite*` files in `data/`, copy the backup there as `openradius.sqlite`, and start the
 server. Then:
 
 - People, passkeys, names and invited guests are back as they were at the backup.

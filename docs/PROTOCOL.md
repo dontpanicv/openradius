@@ -102,3 +102,19 @@ search engine is set up. `artifacts_*` publish, list, read, share and delete art
 themselves, not uploads, and `artifacts_content_read` is this server's own. A Pi asks for the list again when it connects, so a changed setting shows after a while.
 
 Whoever works in a Pi, guests too, works with its owner's tools.
+
+## Backups
+
+`/v1/servers/{device}/sync/sessions` holds a person's sessions, whichever of their Pis asks. `{device}` is the backup
+device of the Pi, not its server id, and is kept with each upload. Errors are `{ error: { message, code, details } }`.
+
+| Route | |
+|---|---|
+| `GET ?cursor=&limit=` | All sessions, always as one page |
+| `GET /{session}`, `DELETE` | Its uploads (404: none); forgets it |
+| `PUT /{session}/batches/{after}?to=[&archive=1]` | 201, or 409 `slot_taken` (`to`, `device`) or `not_head` (`head`) |
+| `GET /{session}/batches/{after}`, `/snapshots/{to}` | What was uploaded, gzip |
+| `GET`, `PUT /{session}/meta` | Its description |
+
+Requests carry `pi-sync-protocol: 1`; another version is refused (409 `protocol_too_old`), since it may have other rules. No
+room is 507, which a Pi tries again later.

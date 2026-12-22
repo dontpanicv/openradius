@@ -49,6 +49,9 @@ What a person may do *inside* a Pi is up to the Pi. This server only tells it, t
 Accounts, passkeys, hashes of tokens, names of Pis and machines, who has access, and what agents published here. **Nothing that passes through a Pi is
 stored or logged.**
 
+A Pi whose backups are turned on also keeps its sessions here: **what people and agents wrote in them, in plain text**.
+Saved logins in a backup are locked with that Pi's recovery key.
+
 ## Reporting a problem
 
 Use "Report a vulnerability" under this repository's Security tab. If it isn't there, open an issue that says only that you

@@ -8,6 +8,7 @@ import { Context, Effect, Layer } from "effect";
 import { WebSocketServer } from "ws";
 import { Accounts, accountsFacet } from "../domains/accounts/index.ts";
 import { artifactsFacet } from "../domains/artifacts/index.ts";
+import { backupsFacet } from "../domains/backups/index.ts";
 import { connectingFacet } from "../domains/connecting/index.ts";
 import { directoryFacet } from "../domains/directory/index.ts";
 import { viewingFacet } from "../domains/viewing/index.ts";
@@ -32,6 +33,7 @@ export class ShellApi extends Context.Service<
 			const facets = yield* Effect.all({
 				accounts: accountsFacet,
 				artifacts: artifactsFacet,
+				backups: backupsFacet,
 				directory: directoryFacet,
 				connecting: connectingFacet,
 				viewing: viewingFacet,

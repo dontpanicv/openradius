@@ -20,6 +20,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+# With OPENRADIUS_BACKUPS, that folder too.
 ReadWritePaths=/opt/openradius/data
 
 [Install]

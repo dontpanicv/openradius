@@ -8,6 +8,7 @@ import { Data, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { ADDRESS_HEADER } from "./domains/accounts/index.ts";
 import { ArtifactPages } from "./domains/artifacts/index.ts";
+import { backupRoutes } from "./domains/backups/index.ts";
 import { connectingRoutes } from "./domains/connecting/index.ts";
 import { directoryRoutes } from "./domains/directory/index.ts";
 import { Relay } from "./domains/relay/index.ts";
@@ -38,6 +39,7 @@ const gatewayRoutes = Layer.mergeAll(
 	rosterRoutes,
 	directoryRoutes,
 	viewingRoutes,
+	backupRoutes,
 	toolRoutes,
 	without,
 );

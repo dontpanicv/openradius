@@ -71,14 +71,19 @@ export function signedIn(pi: TestPi): Promise<Status> {
 }
 
 /** Signs `pi` in to this person's account by device code. */
-export async function connectByCode({ page }: Person, pi: TestPi): Promise<void> {
+export async function connectByCode(person: Person, pi: TestPi): Promise<void> {
 	const { code = "", uri = "" } = (await pi.command("radius-login")) as Status;
+	await approveCode(person, uri, code);
+	await signedIn(pi);
+}
+
+/** Lets in the Pi that shows `code`, at the address `uri` it says. */
+export async function approveCode({ page }: Person, uri: string, code: string): Promise<void> {
 	await page.goto(uri);
 	await page.getByLabel("Code").fill(code.toLowerCase());
 	await page.getByRole("button", { name: "Continue" }).click();
 	await page.getByRole("button", { name: "Connect" }).click();
 	await page.getByRole("heading", { name: "Connected" }).waitFor();
-	await signedIn(pi);
 }
 
 /** Opens the person's one Pi from the list; its page's frame. */

@@ -1,7 +1,7 @@
 # Roadmap
 
-What comes after the milestones in [PLAN.md](PLAN.md). **Done: 1, 2 and the first
-version of 3.**
+What comes after the milestones in [PLAN.md](PLAN.md). **Done: the first
+version of each.**
 
 Suggested order: MCP tools come first because web search and artifacts reach agents through them. Backup stands alone.
 
@@ -65,15 +65,20 @@ a day they are deleted. Agents use Radius's tool names; the web app shows them.
 metadata, with conflict answers the client depends on (`apps/roam/plugins/backup/radius-remote.ts`). Slots belong to the
 person and organization, so a replacement Pi can find them.
 
-**First version:** store and restore on the server's own disk, tested by restoring a real Pi into an empty one.
+**First version, done:** stored on the server's disk, by Chord's own store for a folder (`FileSystemSyncRemote`), so the
+rules are Pi Roam's. Tested by losing a real Pi and making a new one with `pi-roam restore --radius`.
 **Later:** S3-compatible storage, retention rules, and a check that restores work.
 
-**To decide**
-- Timing: Pi Roam 1.10 marks backups "coming soon" and its switch can't be turned on in Settings. The protocol may change.
-- Encryption: find out what a backup holds in plain text. A backup doesn't include the key to a Pi's saved logins, so the
-  owner must keep the recovery key.
-- Where it lives: a backup on the same computer as the Pi doesn't survive losing that computer.
-- Until this exists, a Pi can already back up to a folder on one of its machines once Pi Roam enables backups.
+**Decided**
+- Backups belong to the person, not to a Pi: a new Pi finds what a lost one left. They go with the account.
+- One person's take up to 50 GB unless the owner sets another limit, and 2 GB of the disk stay free.
+
+**Known**
+- Pi Roam 1.11 calls backups "coming soon": only `pi.json` turns them on. The protocol may still change; the weekly run
+  against the newest Pi Roam shows it.
+- A backup holds what people and agents wrote in plain text. Saved logins in it are locked with the recovery key, which it
+  does not hold.
+- Snapshots, which shorten a long history, are not made here, nor by Radius. A session's backup only grows.
 
 ## Not planned
 

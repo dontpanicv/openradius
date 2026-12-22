@@ -161,7 +161,21 @@ export type PiOptions = {
 	readonly env?: NodeJS.ProcessEnv;
 	/** Whether it has Radius's models and tools on too, as a new Pi does. */
 	readonly asNew?: true;
+	/** The organization at `server` it backs up to. */
+	readonly backUpTo?: string;
 };
+
+/** The environment of a Pi in `home` that knows only `server`. */
+const piEnvironment = (server: TestServer, home: string): NodeJS.ProcessEnv => ({
+	// Nothing of the developer's own Pi: not its home, not its settings.
+	PATH: process.env.PATH,
+	SHELL: "/bin/sh",
+	LANG: "en_US.UTF-8",
+	HOME: home,
+	TMPDIR: home,
+	PI_ROAM_RADIUS_GATEWAY: server.gateway,
+	PI_ROAM_RADIUS_SHELL: server.shell,
+});
 
 /** Starts a real Pi that knows only `server`, in a home of its own, with remote access on. */
 export async function startPi(cleanup: Cleanup, server: TestServer, options: PiOptions = {}): Promise<TestPi> {
@@ -170,20 +184,14 @@ export async function startPi(cleanup: Cleanup, server: TestServer, options: PiO
 	const folder = join(home, "pi");
 	mkdirSync(folder, { recursive: true, mode: 0o700 });
 	const off = options.asNew === true ? {} : { models: false, tools: false };
-	const account = { value: { remote: true, ...off } };
-	writeFileSync(join(folder, "pi.json"), JSON.stringify({ kinds: { "pi.radius.account": account } }));
+	const kinds: Record<string, object> = { "pi.radius.account": { value: { remote: true, ...off } } };
+	if (options.backUpTo !== undefined) {
+		const target = { type: "radius", settings: { organization: options.backUpTo } };
+		kinds["pi.backup.backup"] = { value: { enabled: true, target } };
+	}
+	writeFileSync(join(folder, "pi.json"), JSON.stringify({ kinds }));
 	if (options.models !== undefined) writeFileSync(join(folder, "models.json"), JSON.stringify(options.models));
-	const env: NodeJS.ProcessEnv = {
-		// Nothing of the developer's own Pi: not its home, not its settings.
-		PATH: process.env.PATH,
-		SHELL: "/bin/sh",
-		LANG: "en_US.UTF-8",
-		HOME: home,
-		TMPDIR: home,
-		PI_ROAM_RADIUS_GATEWAY: server.gateway,
-		PI_ROAM_RADIUS_SHELL: server.shell,
-		...options.env,
-	};
+	const env = { ...piEnvironment(server, home), ...options.env };
 	const program = new Program(() =>
 		spawn(process.execPath, [PI_ROAM, "--dir", folder, "--port", String(port), "server"], { env }),
 	);
@@ -204,6 +212,42 @@ export async function startPi(cleanup: Cleanup, server: TestServer, options: PiO
 		start,
 		stop: (signal) => program.stop(signal),
 	};
+}
+
+/**
+ * Makes a new Pi from the one backup at `server`, by the command a person runs for it: `approve` gets the address with
+ * the code it prints. The new Pi's folder.
+ */
+export async function restorePi(
+	cleanup: Cleanup,
+	server: TestServer,
+	models: object,
+	approve: (address: string, code: string) => Promise<void>,
+): Promise<Pick<TestPi, "command">> {
+	const home = temporary(cleanup);
+	const folder = join(home, "pi");
+	mkdirSync(folder, { mode: 0o700 });
+	// Settings in files are no part of a backup.
+	writeFileSync(join(folder, "models.json"), JSON.stringify(models));
+	const port = String(await freePort());
+	const pi = [PI_ROAM, "--dir", folder, "--port", port];
+	const env = piEnvironment(server, home);
+	// It runs in the background from here on.
+	cleanup.add(async () => void (await run(process.execPath, [PI_ROAM, "--dir", folder, "stop"], { env })));
+	const program = new Program(() => spawn(process.execPath, [...pi, "restore", "--radius"], { env }));
+	cleanup.add(() => program.stop());
+	program.start();
+	const said = () => new Error(program.output);
+	const address = await eventually(
+		"it asks for a sign-in",
+		async () => /http\S+\/device\S*/.exec(program.output)?.[0],
+		90_000,
+	).catch(() => Promise.reject(said()));
+	await approve(address, /\b[B-Z]{4}-[B-Z]{4}\b/.exec(program.output)?.[0] ?? "");
+	await eventually("it is restored", async () => program.output.includes("/sign-in/owner/"), 90_000).catch(() =>
+		Promise.reject(said()),
+	);
+	return { command: (name, args) => ask(join(folder, "server.sock"), name, args) };
 }
 
 /** One command on a Pi's socket: a JSON line each way. */

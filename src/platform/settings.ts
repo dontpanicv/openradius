@@ -16,6 +16,8 @@ type SettingsShape = {
 	readonly secure: boolean;
 	/** The SearXNG that agents' web searches go to, if there is one. */
 	readonly searxng: string | undefined;
+	/** Where Pis' backups go (`undefined`: with the database), and what one person's take at most. */
+	readonly backups: { readonly folder: string | undefined; readonly maxBytes: number };
 	/** How long an access token lasts. */
 	readonly accessSeconds: number;
 };
@@ -57,6 +59,10 @@ export function readSettings(env: Environment): SettingsShape {
 		dataDir: resolve(env.OPENRADIUS_DATA || "./data"),
 		secure: tunnel.scheme === "https:",
 		searxng: env.OPENRADIUS_SEARXNG ? address(env.OPENRADIUS_SEARXNG, "OPENRADIUS_SEARXNG") : undefined,
+		backups: {
+			folder: env.OPENRADIUS_BACKUPS ? resolve(env.OPENRADIUS_BACKUPS) : undefined,
+			maxBytes: positive(env.OPENRADIUS_BACKUPS_MAX_GB || "50", "OPENRADIUS_BACKUPS_MAX_GB") * 1024 ** 3,
+		},
 		// For the tests, which can't wait an hour for a refresh.
 		accessSeconds: Number(env.OPENRADIUS_TEST_ACCESS_SECONDS || 60 * 60),
 	};
@@ -74,6 +80,12 @@ function origin(env: Environment, name: string): string {
 	const value = required(env, name).replace(/\/$/, "");
 	if (!URL.canParse(value) || new URL(value).origin !== value) fail(`${name} must be an origin`);
 	return allowed(new URL(value), name).origin;
+}
+
+function positive(value: string, name: string): number {
+	const number = Number(value);
+	if (!(number > 0 && Number.isFinite(number))) fail(`${name} must be a number above 0`);
+	return number;
 }
 
 /** The address of another service of the owner's. */
