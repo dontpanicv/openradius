@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# Secrets, local settings and state: never committed (this repository is public)
+.env
+.env.*
+!.env.example
+*.local.*
+*.pem
+*.key
+*.sqlite
+*.sqlite-*
+data/
+state/
+
+# Upstream checkout kept for reading only
+reference/
