@@ -23,9 +23,14 @@ function render(page: ReactNode): void {
 
 /** Who the server says is here: someone, nobody, or no word (it can't be reached, or fails). */
 async function standing(): Promise<"in" | "out" | "unknown"> {
-	const { data, error } = await authClient.getSession();
-	if (error) return "unknown";
-	return data === null ? "out" : "in";
+	try {
+		const { data, error } = await authClient.getSession();
+		if (error) return "unknown";
+		return data === null ? "out" : "in";
+	} catch {
+		// Nothing answers: the client throws then.
+		return "unknown";
+	}
 }
 
 async function start(): Promise<void> {
