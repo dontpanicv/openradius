@@ -52,6 +52,7 @@ a day they are deleted. Agents use Radius's tool names; the web app shows them.
   origin has no cookies: the web app opens a page with a ticket that lasts a minute, in a sandbox without an origin.
 - Scripts run, and may load libraries from https addresses, but make no requests. Markdown runs no scripts.
 - They lie in the database, so its backup holds them. One has up to 4 MB and 50 versions, one person's together 250 MB.
+- Others see an artifact's newest version alone: the ones before may have been private.
 - A removed member's artifacts go with the account.
 
 **To decide**

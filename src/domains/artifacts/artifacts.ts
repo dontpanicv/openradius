@@ -1,7 +1,8 @@
 // Artifacts: pages that agents publish for people, each with its versions and a day it is deleted.
 //
 // They lie in the database, so one copy of it holds them too. Only its maker changes one; who may see it is its maker,
-// or everyone with an account here, and they its newest version alone: what came before may have been private. There are no public ones: those would need this server open to the internet.
+// or everyone with an account here, and they its newest version alone: what came before may have been private. There are
+// no public ones: those would need this server open to the internet.
 
 import { and, count, desc, eq, gt, gte, lt, min, or, sum } from "drizzle-orm";
 import { Context, Effect, Layer, Schedule } from "effect";
