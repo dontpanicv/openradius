@@ -19,7 +19,8 @@ export const artifactsFacet = Effect.gen(function* () {
 					artifacts.listFor(person).map((row) => ({
 						id: row.id,
 						title: row.title,
-						shared: row.visibility === "organization",
+						visibility: row.visibility,
+						link: pages.linkTo(row),
 						mine: row.userId === person,
 						owner: accounts.person(row.userId)?.name ?? "",
 						oldest: row.oldest,
@@ -30,7 +31,7 @@ export const artifactsFacet = Effect.gen(function* () {
 				),
 				open: async ({ id, version }) => pages.open(person, id, version) ?? null,
 				show: async ({ id, to }) => {
-					artifacts.show(person, id, to === "me" ? "private" : "organization");
+					artifacts.show(person, id, to);
 					return null;
 				},
 				remove: async ({ id }) => {

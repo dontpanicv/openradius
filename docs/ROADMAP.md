@@ -43,20 +43,19 @@ tools to Pi" is on (`apps/roam/plugins/radius/mcp-sync.ts`). It speaks Streamabl
 **What clients expect:** Radius's public API (`https://radius.pi.dev/v1/openapi.json`) has routes to publish, list, read
 and delete artifacts, upload folders, and set visibility and expiry. Agents reach them through MCP.
 
-**First version, done:** single HTML and Markdown documents, private or for everyone with an account here, with versions and
+**First version, done:** single HTML and Markdown documents, private, for everyone with an account here, or for anyone with the link, with versions and
 a day they are deleted. Agents use Radius's tool names; the web app shows them.
-**Later:** folders, public links, then viewers for diagrams, data, recordings and Pi sessions.
+**Later:** folders, then viewers for diagrams, data, recordings and Pi sessions.
 
 **Decided**
 - Each artifact has an origin of its own, `art--<id>` under the tunnel's name, so it needs no other DNS or certificate. The
   origin has no cookies: the web app opens a page with a ticket that lasts a minute, in a sandbox without an origin.
 - Scripts run, and may load libraries from https addresses, but make no requests. Markdown runs no scripts.
 - They lie in the database, so its backup holds them. One has up to 4 MB and 50 versions, one person's together 250 MB.
+- A public one opens at its own origin without signing in. Its address has 96 random bits, is listed nowhere, and search
+  engines are told to leave it out. It takes effect only as far as the server is reachable.
 - Others see an artifact's newest version alone: the ones before may have been private.
 - A removed member's artifacts go with the account.
-
-**To decide**
-- Whether public links are allowed at all, since they need part of the server exposed to the internet.
 
 ## 4. Backup
 

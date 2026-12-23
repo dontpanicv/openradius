@@ -1,10 +1,10 @@
 // Artifacts: pages that agents publish for people, each with its versions and a day it is deleted.
 //
 // They lie in the database, so one copy of it holds them too. Only its maker changes one; who may see it is its maker,
-// or everyone with an account here, and they its newest version alone: what came before may have been private. There are
-// no public ones: those would need this server open to the internet.
+// everyone with an account here, or anyone at all with its link. Others see its newest version alone: what came before
+// may have been private.
 
-import { and, count, desc, eq, gt, gte, lt, min, or, sum } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, lt, min, ne, or, sum } from "drizzle-orm";
 import { Context, Effect, Layer, Schedule } from "effect";
 import { Changes } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
@@ -55,6 +55,10 @@ type ArtifactsShape = {
 		id: string,
 		version?: number,
 	) => { readonly type: ArtifactType; readonly content: string; readonly version: number } | undefined;
+	/** What a public artifact says, in its newest version. */
+	readonly readPublic: (
+		id: string,
+	) => { readonly type: ArtifactType; readonly content: string; readonly title: string } | undefined;
 	/** Changes one of `person`'s own; whether there is one. */
 	readonly show: (person: string, id: string, visibility: Visibility) => boolean;
 	/** Has one of `person`'s own live for `ttlSeconds` from now. */
@@ -82,7 +86,7 @@ export class Artifacts extends Context.Service<Artifacts, ArtifactsShape>()("ope
 			const live = () => gt(artifact.expiresAt, Date.now());
 			const own = (person: string, id: string) => and(eq(artifact.id, id), eq(artifact.userId, person), live());
 			const visible = (person: string) =>
-				and(or(eq(artifact.userId, person), eq(artifact.visibility, "organization")), live());
+				and(or(eq(artifact.userId, person), ne(artifact.visibility, "private")), live());
 			/** `row` as `person` sees it: only its maker sees what came before the newest version. */
 			const seen = (person: string, row: typeof artifact.$inferSelect): Seen => {
 				if (row.userId !== person) return { ...row, oldest: row.latest };
@@ -191,6 +195,18 @@ export class Artifacts extends Context.Service<Artifacts, ArtifactsShape>()("ope
 					const { type, content, version: number } = artifactVersion;
 					const at = and(eq(artifactVersion.artifactId, id), eq(number, version ?? row.latest));
 					return db.select({ type, content, version: number }).from(artifactVersion).where(at).get();
+				},
+				readPublic: (id) => {
+					const { type, content } = artifactVersion;
+					return db
+						.select({ type, content, title: artifact.title })
+						.from(artifact)
+						.innerJoin(
+							artifactVersion,
+							and(eq(artifactVersion.artifactId, artifact.id), eq(artifactVersion.version, artifact.latest)),
+						)
+						.where(and(eq(artifact.id, id), eq(artifact.visibility, "public"), live()))
+						.get();
 				},
 				show: (person, id, visibility) =>
 					changed(db.update(artifact).set({ visibility }).where(own(person, id)).run().changes > 0),

@@ -1,6 +1,6 @@
 import { useHold, useWatch } from "@earendil-works/chord/react";
-import { ArrowBackIcon, ExpandMoreIcon, MoreHorizIcon } from "@earendil-works/elanor-icons-react";
-import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
+import { ArrowBackIcon, CheckIcon, ExpandMoreIcon, MoreHorizIcon } from "@earendil-works/elanor-icons-react";
+import { Button, CopyButton, IconButton, Menu } from "@earendil-works/elanor-react";
 import { useEffect, useState } from "react";
 import { Centered } from "../../../platform/web/centered.tsx";
 import { Confirm } from "../../../platform/web/confirm.tsx";
@@ -9,6 +9,7 @@ import { go, linkTo } from "../../../platform/web/routes.ts";
 import { ago } from "../../../platform/web/time.ts";
 import { Artifacts, type ListedArtifact } from "../contract.ts";
 import styles from "./artifact-page.module.css";
+import { AUDIENCE } from "./audience.ts";
 
 /** One artifact: its page in a frame of its own origin, and above it whose it is, its versions, and who sees it. */
 export function ArtifactPage({ id }: { id: string }) {
@@ -70,6 +71,11 @@ export function ArtifactPage({ id }: { id: string }) {
 						</Menu.Positioner>
 					</Menu.Portal>
 				</Menu.Root>
+				{artifact.visibility === "public" ? (
+					<CopyButton value={artifact.link} aria-label="Copy the public link">
+						Copy link
+					</CopyButton>
+				) : null}
 				{artifact.mine ? (
 					<Menu.Root>
 						<Menu.Trigger
@@ -82,13 +88,20 @@ export function ArtifactPage({ id }: { id: string }) {
 						<Menu.Portal>
 							<Menu.Positioner align="end">
 								<Menu.Popup>
-									<Menu.Item
-										onClick={() =>
-											void object?.show({ id, to: artifact.shared ? "me" : "everyone" }, context).catch(console.error)
-										}
-									>
-										{artifact.shared ? "Stop sharing" : "Share with everyone here"}
-									</Menu.Item>
+									<Menu.Group>
+										<Menu.GroupLabel>Who sees it</Menu.GroupLabel>
+										{(["private", "organization", "public"] as const).map((to) => (
+											<Menu.Item
+												key={to}
+												disabled={to === artifact.visibility}
+												icon={to === artifact.visibility ? <CheckIcon /> : undefined}
+												onClick={() => void object?.show({ id, to }, context).catch(console.error)}
+											>
+												{AUDIENCE[to]}
+											</Menu.Item>
+										))}
+									</Menu.Group>
+									<Menu.Separator />
 									<Menu.Item onClick={() => setRemoving(true)}>Delete…</Menu.Item>
 								</Menu.Popup>
 							</Menu.Positioner>
@@ -110,8 +123,8 @@ export function ArtifactPage({ id }: { id: string }) {
 	);
 }
 
-function standing({ mine, shared, owner, updatedAt, expiresAt }: ListedArtifact): string {
-	const who = mine ? (shared ? "Shared with everyone here" : "Only you see it") : `By ${owner}`;
+function standing({ mine, visibility, owner, updatedAt, expiresAt }: ListedArtifact): string {
+	const who = mine ? AUDIENCE[visibility] : `By ${owner}`;
 	const until = new Date(expiresAt).toLocaleDateString("en", { dateStyle: "medium" });
 	return `${who} · updated ${ago(updatedAt)} · deleted on ${until}`;
 }

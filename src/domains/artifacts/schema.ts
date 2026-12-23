@@ -3,9 +3,9 @@
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { user } from "../accounts/schema.ts";
 
-export const VISIBILITIES = ["private", "organization"] as const;
+export const VISIBILITIES = ["private", "organization", "public"] as const;
 
-/** Who sees it besides its maker: nobody, or everyone with an account here. */
+/** Who sees it besides its maker: nobody, everyone with an account here, or anyone with its link. */
 export type Visibility = (typeof VISIBILITIES)[number];
 
 export const TYPES = ["text/html", "text/markdown"] as const;

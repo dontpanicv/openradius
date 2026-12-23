@@ -18,7 +18,7 @@ Pi, Pi Roam and Radius. It implements the parts of Radius's protocol that the op
 - **Dev server links**, private or public
 - **Invites** for people with or without an account
 - **Tools for agents**: the directory, and web search through a SearXNG of yours
-- **Artifacts**: pages that agents publish, for you or for everyone on your server
+- **Artifacts**: pages that agents publish, for you, for everyone on your server, or for anyone with the link
 - **Backups** of your Pis, and a new Pi made from one
 
 What could come next is in the [roadmap](docs/ROADMAP.md).

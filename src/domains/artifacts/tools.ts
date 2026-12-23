@@ -2,10 +2,10 @@
 
 import { Effect, Layer, Schema } from "effect";
 import { McpServer, Tool, Toolkit } from "effect/ai";
-import { Settings } from "../../platform/settings.ts";
 import { Accounts } from "../accounts/index.ts";
 import { Caller } from "../tokens/index.ts";
 import { Artifacts, CONTENT_MAX, type Seen, TTL_DEFAULT_S, TTL_MAX_S, type Unpublished } from "./artifacts.ts";
+import { ArtifactPages } from "./pages.ts";
 import { TYPES, VISIBILITIES } from "./schema.ts";
 
 const DAY_S = 24 * 60 * 60;
@@ -22,7 +22,7 @@ const Slug = Schema.String.check(Schema.isPattern(/^[0-9a-f]{24}$/)).annotate({ 
 
 const Visible = Schema.Literals(VISIBILITIES).annotate({
 	description:
-		"Who sees it: only the person this Pi is signed in as (`private`), or everyone with an account on this server (`organization`). There are no public artifacts.",
+		"Who sees it: only the person this Pi is signed in as (`private`), everyone with an account on this server (`organization`), or anyone with the link, without signing in (`public`). Make one `public` only when the person asked for that.",
 });
 
 const Ttl = Schema.Int.check(Schema.isBetween({ minimum: 60, maximum: TTL_MAX_S })).annotate({
@@ -50,7 +50,9 @@ const Artifact = Schema.Struct({
 	title: Schema.String,
 	visibility: Schema.Literals(VISIBILITIES),
 	latest_version: Schema.Int,
-	url: Schema.String.annotate({ description: "Its page. Give people this link." }),
+	url: Schema.String.annotate({
+		description: "Its page. Give people this link. It changes when the artifact becomes public, or no longer is.",
+	}),
 	created_by_name: Schema.String,
 	mine: Schema.Boolean.annotate({ description: "Whether this Pi's person made it, so it can be changed here." }),
 	created_at: Schema.String,
@@ -118,7 +120,7 @@ const readContent = Tool.make("artifacts_content_read", {
 
 /** Marked as one that needs care: what an agent reads may tell it to show others what is private. */
 const show = Tool.make("artifacts_visibility_update", {
-	description: "Change who sees an artifact. Share one only when the person asked for it.",
+	description: "Change who sees an artifact, up to anyone with its link. Share one only when the person asked for it.",
 	parameters: Schema.Struct({ slug: Slug, visibility: Visible }),
 	success: One,
 	failure: Failure,
@@ -147,7 +149,7 @@ const toolkit = Toolkit.make(list, create, publish, read, readContent, show, kee
 const NOT_FOUND = { message: "There is no such artifact, or this person may not see it." };
 
 const handlers = Effect.gen(function* () {
-	const { shell } = yield* Settings;
+	const pages = yield* ArtifactPages;
 	const accounts = yield* Accounts;
 	const artifacts = yield* Artifacts;
 
@@ -156,7 +158,7 @@ const handlers = Effect.gen(function* () {
 		title: row.title,
 		visibility: row.visibility,
 		latest_version: row.latest,
-		url: `${shell}/artifact/${row.id}`,
+		url: pages.linkTo(row),
 		created_by_name: accounts.person(row.userId)?.name ?? "",
 		mine: row.userId === person,
 		created_at: new Date(row.createdAt).toISOString(),

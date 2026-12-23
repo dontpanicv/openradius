@@ -90,9 +90,8 @@ describe("an artifact", () => {
 		expect(await call(ann, "content_read", { slug: id, version: 1 })).toMatchObject({ content: "draft" });
 	});
 
-	it("has a size, a time to live, and no public ones", async () => {
+	it("has a size and a time to live", async () => {
 		await expect(publish(ann, { content: "x".repeat(4 * 1024 * 1024 + 1) })).rejects.toThrow("Too large");
-		await expect(publish(ann, { visibility: "public" })).rejects.toThrow();
 		await expect(publish(ann, { ttl_seconds: 366 * 24 * 60 * 60 })).rejects.toThrow();
 		await expect(publish(ann, { content_type: "image/svg+xml" })).rejects.toThrow();
 	});
@@ -116,6 +115,38 @@ describe("an artifact's page", () => {
 		const bens = open(ben, shared.id);
 		await call(ann, "visibility_update", { slug: shared.id, visibility: "private" });
 		expect((await load(bens)).status).toBe(404);
+	});
+
+	it("opens for anyone while it is public, in its newest version", async () => {
+		const made = await publish(ann, { content: "draft" });
+		await call(ann, "versions_publish", { slug: made.id, content_type: "text/html", content: "<h1>For all</h1>" });
+		const change = async (visibility: string) =>
+			((await call(ann, "visibility_update", { slug: made.id, visibility })) as { artifact: Artifact }).artifact.url;
+		const link = await change("public");
+		expect(new URL(link).pathname).toBe("/");
+		expect(new URL(link).host).toMatch(new RegExp(`^art--${made.id}\\.`));
+		const seen = await load(link, { "sec-fetch-dest": "document" });
+		expect(seen).toMatchObject({ status: 200, body: "<h1>For all</h1>" });
+		expect(seen.headers["x-robots-tag"]).toContain("noindex");
+		expect(String(seen.headers["content-security-policy"])).toMatch(/sandbox allow-scripts(?!.*allow-same-origin)/);
+		expect((await load(`${link}other`)).status).toBe(404);
+		expect((await load(link.replace(made.id, "0".repeat(24)))).status).toBe(404);
+		expect(await change("organization")).toBe(made.url);
+		expect((await load(link)).status).toBe(404);
+		await change("public");
+		await call(ann, "delete", { slug: made.id });
+		expect((await load(link)).status).toBe(404);
+	});
+
+	it("has its title when it is public, whatever is in that", async () => {
+		const args = {
+			visibility: "public",
+			title: "A </title><script>x</script>",
+			content_type: "text/markdown",
+			content: "hi",
+		};
+		const { url } = await publish(ann, args);
+		expect((await load(url)).body).toContain("<title>A &lt;/title&gt;&lt;script&gt;x&lt;/script&gt;</title>");
 	});
 
 	it("runs in a sandbox that only the web app frames", async () => {

@@ -94,11 +94,22 @@ it("a page of Markdown reads well, is shared, and is deleted", async () => {
 	await tab.frameLocator("iframe").getByRole("cell", { name: "2" }).waitFor();
 	if (process.env.SHOTS) await tab.screenshot({ path: `${process.env.SHOTS}/markdown.png` });
 	await tab.getByRole("button", { name: "Share or delete" }).click();
-	await tab.getByRole("menuitem", { name: "Share with everyone here" }).click();
+	await tab.getByRole("menuitem", { name: "Everyone with an account here" }).click();
 	await other.page.frameLocator("iframe").getByRole("heading", { name: "Plan" }).waitFor();
 	expect(await other.page.getByRole("button", { name: "Share or delete" }).count()).toBe(0);
+	// Public: for someone who never signed in here.
+	await tab.getByRole("button", { name: "Share or delete" }).click();
+	await tab.getByRole("menuitem", { name: "Anyone with the link" }).click();
+	await tab.getByRole("button", { name: "Copy the public link" }).waitFor();
+	const [, id = ""] = /artifact\/(\w+)/.exec(link) ?? [];
+	const address = server.shell.replace("app.radius", `art--${id}.tun.radius`);
+	const stranger = await (await me.context.browser()!.newContext()).newPage();
+	await stranger.goto(address);
+	await stranger.getByRole("cell", { name: "2" }).waitFor();
+	expect(await stranger.title()).toBe("The plan");
 	await tab.getByRole("button", { name: "Share or delete" }).click();
 	await tab.getByRole("menuitem", { name: "Delete…" }).click();
 	await tab.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 	await other.page.getByText("You can't open this artifact").waitFor();
+	expect((await stranger.goto(address))?.url()).toContain("/artifact/");
 });

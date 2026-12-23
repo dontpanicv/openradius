@@ -15,6 +15,7 @@ Treat the computer like an SSH bastion: few people, few programs, automatic secu
 | A person with an account | Connect their own Pis and machines; open Pis whose owner gave them a role | See or open anyone else's Pi or machine |
 | A guest by invite link | What their role in that one Pi allows | Anything at another Pi, or here |
 | Anyone with a public dev server link | That dev server, while the link is open | The Pi or machine it runs on |
+| Anyone with a public artifact's link | Its newest version, while it is public | Who made it, older versions, or anything else here |
 | A Pi | Say who may open it; see the names of the people here | Act as a person, or reach another Pi without that person's own right to it |
 | A machine | Offer itself to its owner's Pis | Use its token for anything else |
 
