@@ -15,6 +15,8 @@ cpSync(`${SOURCE}/public`, OUT, { recursive: true });
 const { metafile } = await build({
 	entryPoints: [`${SOURCE}/main.tsx`],
 	outdir: `${OUT}/assets`,
+	// How files name each other: from the start, since pages are at any depth.
+	publicPath: "/assets",
 	entryNames: "[name]-[hash]",
 	assetNames: "[name]-[hash]",
 	bundle: true,
