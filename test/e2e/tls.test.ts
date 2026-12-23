@@ -2,6 +2,7 @@
 // here.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { send } from "../support/http.ts";
 import { becomeOwner, connectByCode, newPerson, openPi, type Person, startBrowser } from "../support/person.ts";
 import { Cleanup, startPi, type TestPi, type TestServer } from "../support/processes.ts";
 import { startServerOnNames } from "../support/proxy.ts";
@@ -37,5 +38,13 @@ describe("behind a TLS proxy", () => {
 			expect({ secure, httpOnly, sameSite }).toEqual({ secure: true, httpOnly: true, sameSite: "Lax" });
 			expect(domain.startsWith(".")).toBe(false);
 		}
+	});
+
+	it("has browsers come by https alone from then on", async () => {
+		const [shell, page] = await Promise.all([
+			send(server, server.shell),
+			send(server, server.shell.replace("app.", `${"a".repeat(32)}.tun.`)),
+		]);
+		for (const { headers } of [shell, page]) expect(headers["strict-transport-security"]).toBe("max-age=31536000");
 	});
 });

@@ -64,6 +64,7 @@ export function programRequestHeaders(request: IncomingMessage): HeaderPairs {
 const FAR_REACHING = new Set([
 	"clear-site-data",
 	"alt-svc",
+	"strict-transport-security",
 	"cdn-cache-control",
 	"cloudflare-cdn-cache-control",
 	"surrogate-control",

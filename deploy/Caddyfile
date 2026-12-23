@@ -4,15 +4,15 @@
 # (https://caddyserver.com/docs/automatic-https#dns-challenge). The same challenge works for a server that only a
 # private network reaches.
 #
+# OpenRadius tells browsers to come by https alone, for each name once it was visited, and each Pi has a name of its own.
+# To have it for all from the start, when everything under your domain is on https: answer for the domain itself
+# (example.com) with the header Strict-Transport-Security "max-age=31536000; includeSubDomains".
+#
 # Leave access logs off: the addresses of invite links and of pages being opened hold secrets.
 
 radius.example.com, app.example.com, *.tun.example.com {
 	tls {
 		dns cloudflare {env.DNS_API_TOKEN}
 	}
-	# Browsers come by https from then on, also when somebody types a name without it. It counts for each name once it was
-	# visited, and each Pi has a name of its own. To have it for all from the start, when everything under your domain is
-	# on https: answer for the domain itself (example.com) too, with "max-age=31536000; includeSubDomains".
-	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8787
 }
