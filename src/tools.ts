@@ -13,9 +13,8 @@ export const toolRoutes = McpServer.layerHttp({
 	name: "openradius",
 	version: "1.0.0",
 	path: "/mcp",
-	protocols: [McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26],
-	// A Pi keeps one; they are made again when one is gone.
-	maxSessions: 1_000,
-	allowSubscriptions: false,
+	// The one without sessions, and no older: a session ends with this server, and a Pi would find out by a failed call
+	// and keep the tools it knew. So it keeps a stream open instead, and asks for the tools again after each restart.
+	protocols: [McpProtocol.v2026_07_28],
 	registrations: Layer.mergeAll(directoryTools, rosterTools, searchTools, artifactTools),
 }).pipe(Layer.provide(callers.layer));

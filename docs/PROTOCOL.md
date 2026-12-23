@@ -99,7 +99,9 @@ Found while building; checked against a real Pi 1.11, unless it says otherwise.
 A Pi adds the MCP server `<gateway>/mcp` (Streamable HTTP, its own bearer) while "Add Radius tools to Pi" is on. Tools here
 have the names Radius gives them: `context_read`, `members_list`, `pi_servers_list`, and `tools_webSearch_run` where a
 search engine is set up. `artifacts_*` publish, list, read, share and delete artifacts; their arguments are the documents
-themselves, not uploads, and `artifacts_content_read` is this server's own. A Pi asks for the list again when it connects, so a changed setting shows after a while.
+themselves, not uploads, and `artifacts_content_read` is this server's own. Only MCP
+2026-07-28 is spoken: it has no sessions, and a Pi keeps a stream open by which it asks for the tools again after each
+restart.
 
 Whoever works in a Pi, guests too, works with its owner's tools.
 

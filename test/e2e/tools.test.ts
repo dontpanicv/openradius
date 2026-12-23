@@ -113,3 +113,20 @@ it("a page of Markdown reads well, is shared, and is deleted", async () => {
 	await other.page.getByText("You can't open this artifact").waitFor();
 	expect((await stranger.goto(address))?.url()).toContain("/artifact/");
 });
+
+it("an agent's tools go on after a restart, and are those there are now", async () => {
+	const asks = (what: string, answer: RegExp) =>
+		ask(
+			me,
+			`code: const has = String(await api("mcp__radius")).includes("webSearch"); return "${what} " + has`,
+			answer,
+		);
+	await asks("first", new RegExp(`Output:[\\s\\S]*first ${SEARXNG !== undefined}`));
+	await server.stop();
+	server.configure({ OPENRADIUS_SEARXNG: SEARXNG === undefined ? "http://127.0.0.1:9" : "" });
+	await server.start();
+	// The Pi asks by itself, without a call that fails first.
+	await new Promise((resolve) => setTimeout(resolve, 15_000));
+	expect(await toolSays("pi_servers_list")).toContain('"online"');
+	await asks("then", new RegExp(`Output:[\\s\\S]*then ${SEARXNG === undefined}`));
+});
