@@ -7,7 +7,7 @@ and domain. Unmodified Pi Roam servers, the Pi Roam desktop app and `pi-env` age
 
 **In scope:** sign-in, directory, relay, web addresses for each Pi, machines, dev server links, invites, member accounts.
 
-**Later, not part of this plan:** MCP tools, web search, artifacts and backup. See [ROADMAP.md](ROADMAP.md).
+**Built after this plan:** MCP tools, web search, artifacts and backups. [ROADMAP.md](ROADMAP.md) has what was decided.
 
 **Out of scope:** models and inference, billing, hosting for strangers. `/v1/config` answers with no models only if a
 client needs an answer.
@@ -25,8 +25,8 @@ relying on them.
 - Pi Roam speaks `pi-server.host.v6` only. `pi-env` speaks `pi-server.host.v5` only. Both are needed.
 - A control message of 16 KiB or more ends the host's socket, so one bad message can drop a whole Pi.
 - A removed Pi keeps saying it is signed in until its access token runs out (an hour), though it is refused at once.
-- With "Add Radius models" and "Add Radius tools" on, a Pi works normally here: its Radius provider says "No models
-  available", and `/mcp` answers 404. Turning both off is tidier.
+- With "Add Radius models" on, a Pi works normally here, but its Radius provider says "No models available". Turning it off
+  is tidier. "Add Radius tools" gives its agents the tools at `/mcp`.
 - WebKit takes no two `*.localhost` names for the same site, so Safari can't show a Pi on localhost names.
 - Radius's server source was not found in public. The clients, their tests and their docs are the specification.
 
@@ -46,7 +46,8 @@ Change it when there is a good reason, and write the reason here.
   of another site no cookies. The price: tunnel pages are same-site with the shell, so `SameSite` protects nothing
   between them. Instead every cookie is `__Host-`, the shell takes calls from its own origin only, and the relay refuses
   requests one tunnel origin sends to another.
-- **Sign-in for people:** passkeys, with a one-time link for the first owner and for new devices. No email, no password.
+- **Sign-in for people:** passkeys, with a one-time link for the first owner and for new devices, or Google for listed
+  addresses. No password.
 - **A machine's token** connects that machine and opens nothing else: whoever takes over a machine does not get at the
   account's other machines and Pis. A Pi's token can do all its owner can.
 - **One organization**, one owner, and members the owner adds.
