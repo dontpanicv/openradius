@@ -204,3 +204,29 @@ describe("whom attempts count for", () => {
 		expect(attemptKey("2001:db8::9")).toBe("2001:db8:0:0");
 	});
 });
+
+describe("a map of things that expire", () => {
+	it("says when it is full of live ones", () => {
+		vi.useFakeTimers();
+		const map = new ExpiringMap<number>(1_000, 2);
+		map.set("a", 1);
+		expect(map.hasRoom()).toBe(true);
+		map.set("b", 2);
+		expect(map.hasRoom()).toBe(false);
+		vi.advanceTimersByTime(1_001);
+		expect(map.hasRoom()).toBe(true);
+		vi.useRealTimers();
+	});
+});
+
+describe("an address read in two ways", () => {
+	it("is refused by the web app and the gateway", async () => {
+		const app = await startApp();
+		for (const origin of [app.shell, app.gateway]) {
+			for (const path of ["//evil.example/api/auth/get-session", "http://evil.example/api/auth/get-session"]) {
+				expect((await send(app, origin, { path })).statusCode).toBe(400);
+			}
+		}
+		await app.stop();
+	});
+});

@@ -23,6 +23,16 @@ export class ExpiringMap<T> {
 		this.#entries.set(key, { value, until: now + this.#lifetimeMs });
 	}
 
+	/** Whether one more fits without pushing out a live one. */
+	hasRoom(): boolean {
+		const now = Date.now();
+		for (const [old, { until }] of this.#entries) {
+			if (until > now) break;
+			this.#entries.delete(old);
+		}
+		return this.#entries.size < this.#max;
+	}
+
 	get(key: string): T | undefined {
 		const entry = this.#entries.get(key);
 		return entry !== undefined && entry.until > Date.now() ? entry.value : undefined;

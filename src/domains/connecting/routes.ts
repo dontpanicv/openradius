@@ -51,6 +51,7 @@ export const connectingRoutes = Layer.unwrap(
 		const signIns = yield* SignIns;
 		const tokens = yield* Tokens;
 		const deviceLimit = new AttemptLimit(30, 10 * 60_000);
+		const enrollLimit = new AttemptLimit(30, 10 * 60_000);
 		const tokenLimit = new AttemptLimit(300, 60_000);
 
 		const answer = ({ access, refresh, expiresIn, scope, machine }: Connected) =>
@@ -121,8 +122,9 @@ export const connectingRoutes = Layer.unwrap(
 		});
 
 		const enroll = Effect.gen(function* () {
-			yield* limited(deviceLimit);
 			const { person, grant } = yield* authenticated;
+			const retryAfter = enrollLimit.take(grant);
+			if (retryAfter > 0) return yield* new Refusal({ status: 429, error: "rate_limited", retryAfter });
 			const { name } = yield* jsonBody(EnrollmentBody);
 			const { code, expiresAt, sh, ps1 } = signIns.enroll(person, name, grant);
 			const expires = new Date(expiresAt).toISOString();

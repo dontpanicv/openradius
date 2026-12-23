@@ -63,7 +63,9 @@ const One = Schema.Struct({ artifact: Artifact });
 const list = Tool.make("artifacts_list", {
 	description: "List the artifacts this Pi's person may see, their own and those shared here, newest first.",
 	parameters: Schema.Struct({
-		q: Schema.optionalKey(Schema.String.annotate({ description: "Only those whose title holds this." })),
+		q: Schema.optionalKey(
+			Schema.String.check(Schema.isMaxLength(200)).annotate({ description: "Only those whose title holds this." }),
+		),
 	}),
 	success: Schema.Struct({ artifacts: Schema.Array(Artifact) }),
 	dependencies: [Caller],
@@ -192,13 +194,15 @@ const handlers = Effect.gen(function* () {
 		});
 
 	return toolkit.of({
-		artifacts_list: ({ q = "" }) =>
-			Effect.map(Caller, ({ person }) => ({
+		artifacts_list: ({ q = "" }) => {
+			const sought = q.toLowerCase();
+			return Effect.map(Caller, ({ person }) => ({
 				artifacts: artifacts
 					.listFor(person)
-					.filter(({ title }) => title.toLowerCase().includes(q.toLowerCase()))
+					.filter(({ title }) => title.toLowerCase().includes(sought))
 					.map((row) => about(person, row)),
-			})),
+			}));
+		},
 		artifacts_create: (publication) => publishAs(publication),
 		artifacts_versions_publish: ({ slug, ...publication }) => publishAs(publication, slug),
 		artifacts_read: ({ slug }) =>

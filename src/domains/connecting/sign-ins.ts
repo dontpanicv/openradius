@@ -200,6 +200,8 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 					if (scope === undefined) return yield* refuse("invalid_scope");
 					if (client.kind === "machine" && !SERVER_ID.test(server ?? "")) return yield* refuse("invalid_request");
 					if (server !== undefined && directory.byId(server) !== undefined) return yield* refuse("server_id_claimed");
+					// Anyone may start one: a flood is refused, instead of pushing out those that people are approving.
+					if (!devices.hasRoom()) return yield* new Refusal({ status: 429, error: "rate_limited", retryAfter: 60 });
 					const deviceCode = newSecret();
 					const userCode = newUserCode();
 					devices.set(deviceCode, {

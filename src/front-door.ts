@@ -114,7 +114,14 @@ export const frontDoor = Effect.gen(function* () {
 		const artifact = artifacts.artifactAt(host);
 		slow.watch(request);
 		if (artifact !== undefined) artifacts.request(request, response, artifact);
-		else if (tunnel.serves(host)) tunnel.request(request, response, () => slow.release(request));
+		else if (tunnel.serves(host))
+			tunnel.request(request, response, () => {
+				slow.release(request);
+				// Once it is answered nobody follows what is still to come of it.
+				response.once("finish", () => (request.complete ? undefined : slow.watch(request)));
+			});
+		// `//host/path` and whole addresses are read in more than one way: neither app has any such.
+		else if (!/^\/(?!\/)/.test(request.url ?? "")) response.writeHead(400).end();
 		else if (host === shellHost && request.url?.startsWith("/api/join/")) joinHandler(request, response);
 		else if (host === shellHost) site.request(request, response);
 		else if (host === gatewayHost) gatewayHandler(request, response);

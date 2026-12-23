@@ -137,10 +137,15 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 				return given.length < ANSWERS_MAX && given.every(({ state }) => state === "fresh");
 			};
 
-			/** Forgets access tokens that ended, and exchanged refresh tokens of the grant that are old or too many. */
-			const prune = (grantId: string, now: number): void => {
+			/** Forgets access tokens that ended, and exchanged refresh tokens of the grant, but `kept`, that are old or too many. */
+			const prune = (grantId: string, kept: string, now: number): void => {
 				db.delete(accessToken).where(lt(accessToken.expiresAt, now)).run();
-				const exchanged = and(eq(refreshToken.grantId, grantId), inArray(refreshToken.state, ["spent", "dropped"]));
+				const exchanged = and(
+					eq(refreshToken.grantId, grantId),
+					inArray(refreshToken.state, ["spent", "dropped"]),
+					// However old: its client may ask again, when the answer gets lost.
+					ne(refreshToken.hash, kept),
+				);
 				const surplus = db
 					.select({ createdAt: refreshToken.createdAt })
 					.from(refreshToken)
@@ -196,8 +201,9 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 					return db.transaction(() => {
 						confirm(held);
 						db.update(refreshToken).set({ state: "spent" }).where(eq(refreshToken.hash, held.hash)).run();
-						prune(of.id, now);
-						return give(of.id, held.hash, of.scope);
+						const given = give(of.id, held.hash, of.scope);
+						prune(of.id, held.hash, now);
+						return given;
 					});
 				},
 				bearer: (token) => {

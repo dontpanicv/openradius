@@ -34,6 +34,8 @@ export function relayHttp({ link, opening, holder, request, response, headers, f
 	let body: "coming" | "read" | "sent" = "coming";
 	let unwritten = 0;
 	let uncredited = 0;
+	/** How much of a body whose length the host said is still to come. */
+	let owed: number | undefined;
 
 	/** Ends it once; before the answer began, `failure` answers instead, after it the connection is cut. */
 	const end = (failure: HttpFailure, quiet?: "quiet") => {
@@ -68,8 +70,18 @@ export function relayHttp({ link, opening, holder, request, response, headers, f
 		response: (status, given) => {
 			if (over || response.headersSent) return;
 			clearTimeout(timer);
+			// The host's word on where its answer ends must hold: a proxy on the way takes the next answer from there.
+			const lengths = new Set(
+				given.filter(([name]) => name.toLowerCase() === "content-length").map(([, value]) => value),
+			);
+			const [length] = lengths;
+			if (lengths.size > 1 || (length !== undefined && !/^\d{1,15}$/.test(length))) return end("failed");
+			const bodiless = request.method === "HEAD" || status === 204 || status === 304;
+			if (length !== undefined && !bodiless) owed = Number(length);
+			const once = given.filter(([name]) => name.toLowerCase() !== "content-length");
+			if (length !== undefined) once.push(["content-length", length]);
 			try {
-				response.writeHead(status, headers(given).flat());
+				response.writeHead(status, headers(once).flat());
 				response.flushHeaders();
 			} catch {
 				// A header Node refuses to write.
@@ -81,6 +93,10 @@ export function relayHttp({ link, opening, holder, request, response, headers, f
 			unwritten += payload.byteLength;
 			// Bytes before the head, or more than the window: the host broke the protocol.
 			if (!response.headersSent || unwritten > WINDOW_BYTES) return end("failed");
+			if (owed !== undefined) {
+				owed -= payload.byteLength;
+				if (owed < 0) return end("failed");
+			}
 			response.write(payload, () => {
 				unwritten -= payload.byteLength;
 				uncredited += payload.byteLength;
@@ -91,7 +107,7 @@ export function relayHttp({ link, opening, holder, request, response, headers, f
 		},
 		end: () => {
 			if (over) return;
-			if (!response.headersSent) return end("failed");
+			if (!response.headersSent || (owed ?? 0) > 0) return end("failed");
 			over = true;
 			channel?.close("quiet");
 			response.end();

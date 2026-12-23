@@ -43,6 +43,19 @@ describe("refresh tokens", () => {
 		expect(refresh(token)).toBeDefined();
 	});
 
+	it("are answered again also after a long time off", () => {
+		const first = app.tokens(ann);
+		const long = { createdAt: Date.now() - 90 * 24 * 60 * 60_000 };
+		app
+			.get(Database)
+			.update(refreshToken)
+			.set(long)
+			.where(eq(refreshToken.hash, hashOf(first.refresh)))
+			.run();
+		expect(refresh(first.refresh)).toBeDefined();
+		expect(refresh(first.refresh)).toBeDefined();
+	});
+
 	it("are answered again when the answer was lost", () => {
 		const first = app.tokens(ann);
 		const lost = refresh(first.refresh)!;

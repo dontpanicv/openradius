@@ -151,6 +151,29 @@ describe("a request through the relay", () => {
 		expect(hashOf(await reading)).toBe(hashOf(body));
 	});
 
+	it("ends where the Pi says it does, or is cut", async () => {
+		const { host, origin, cookie } = await setUp();
+		const answered = async (seen: number, headers: [string, string][], body: string) => {
+			const answer = send(app, origin, { headers: { cookie } });
+			const { connection_id: id } = await host.opened(seen);
+			host.say({ type: "response", connection_id: id, status: 200, headers });
+			host.send(id, Buffer.from(body));
+			host.send(id, "end");
+			const response = await answer;
+			return bodyOf(response).then(
+				(got) => `${response.statusCode} ${got}`,
+				() => "cut",
+			);
+		};
+		const length = (value: string): [string, string] => ["content-length", value];
+		expect(await answered(0, [length("4")], "four")).toBe("200 four");
+		expect(await answered(1, [length("4"), length("4")], "four")).toBe("200 four");
+		expect(await answered(2, [length("4")], "four and more")).toBe("cut");
+		expect(await answered(3, [length("40")], "four")).toBe("cut");
+		expect(await answered(4, [length("4"), length("5")], "four")).toContain("502");
+		expect(await answered(5, [length("+4")], "four")).toContain("502");
+	});
+
 	it("costs nobody else their page when the Pi breaks the protocol on it", async () => {
 		const { host, origin, cookie } = made;
 		const ask = async (seen: number) => {
