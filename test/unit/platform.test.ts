@@ -11,7 +11,8 @@ import { newUserCode, normalUserCode } from "../../src/platform/random.ts";
 import { safeRoute } from "../../src/platform/route.ts";
 import { readSettings } from "../../src/platform/settings.ts";
 import { startApp } from "../support/app.ts";
-import { send } from "../support/http.ts";
+import { bodyOf, send } from "../support/http.ts";
+import { freePort } from "../support/processes.ts";
 
 const GOOD = {
 	OPENRADIUS_GATEWAY: "https://radius.example.com",
@@ -33,7 +34,7 @@ describe("the settings", () => {
 		["a missing address", { OPENRADIUS_SHELL: undefined }],
 		["http away from this computer", { OPENRADIUS_GATEWAY: "http://radius.example.com" }],
 		["a path", { OPENRADIUS_SHELL: "https://app.example.com/a" }],
-		["a shell among the tunnels", { OPENRADIUS_SHELL: "https://app.tun.example.com" }],
+		["a shell named like a Pi", { OPENRADIUS_SHELL: `https://${"a".repeat(32)}.tun.example.com` }],
 		["one host for two", { OPENRADIUS_SHELL: GOOD.OPENRADIUS_GATEWAY }],
 		["no wildcard", { OPENRADIUS_TUNNEL: "https://tun.example.com" }],
 		["a wrong port", { OPENRADIUS_LISTEN: "127.0.0.1:99999" }],
@@ -83,6 +84,30 @@ it("a typed code is read however it is typed", () => {
 	const code = newUserCode();
 	expect(normalUserCode(` ${code.toLowerCase().replace("-", " ")} `)).toBe(code);
 	expect(normalUserCode("AAAA-AAAA")).toBeUndefined();
+});
+
+describe("names under one wildcard", () => {
+	it("are told apart, and nothing between here and the browser keeps what they answer", async () => {
+		const port = await freePort();
+		const app = await startApp({
+			OPENRADIUS_LISTEN: `127.0.0.1:${port}`,
+			OPENRADIUS_GATEWAY: `http://radius.home.localhost:${port}`,
+			OPENRADIUS_SHELL: `http://pi.home.localhost:${port}`,
+			OPENRADIUS_TUNNEL: `http://*.home.localhost:${port}`,
+		});
+		const at = async (host: string, path = "/") => {
+			const response = await send({ port }, `http://${host}.home.localhost:${port}`, { path });
+			expect(response.headers["cdn-cache-control"]).toBe("no-store");
+			return { status: response.statusCode, body: String(await bodyOf(response)) };
+		};
+		expect((await at("pi")).body).toContain("<!doctype html>");
+		expect((await at("radius", "/healthz")).body).toBe('{"ok":true}');
+		expect((await at("a".repeat(32))).status).toBe(401);
+		expect((await at(`art--${"a".repeat(24)}`)).status).toBe(404);
+		// Somebody else's name, or none.
+		expect((await at("other")).status).toBe(404);
+		await app.stop();
+	});
 });
 
 describe("telling listeners", () => {

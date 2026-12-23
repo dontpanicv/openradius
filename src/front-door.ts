@@ -107,6 +107,8 @@ export const frontDoor = Effect.gen(function* () {
 	yield* Effect.sync(slow.sweep).pipe(Effect.repeat(Schedule.spaced("10 seconds")), Effect.forkScoped);
 	server.on("request", (request, response) => {
 		response.on("error", () => response.destroy());
+		// A network that caches for its sites would give one person's files to the next who asks.
+		response.setHeader("cdn-cache-control", "no-store");
 		const host = request.headers.host ?? "";
 		request.headers[ADDRESS_HEADER] = clientAddress(request);
 		const artifact = artifacts.artifactAt(host);

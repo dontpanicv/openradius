@@ -21,6 +21,9 @@ Three names point to the computer:
 | `app.example.com` | You, in a browser |
 | `*.tun.example.com` | One address for each Pi, and for each dev server link |
 
+They may also lie side by side: `app.example.com`, `radius.example.com` and `*.example.com`. One certificate for
+`*.example.com` covers that. A wildcard in DNS doesn't touch names that have a record of their own.
+
 All three must be under the same domain, or Safari doesn't sign you in to a Pi's page. They must be names of your own:
 not under a domain whose other names belong to strangers, such as `duckdns.org`.
 
@@ -54,6 +57,17 @@ With another proxy:
 - Don't buffer answers, and allow idle connections for at least two minutes.
 - Run it on the same computer as OpenRadius. Only a proxy there is believed about the visitor's address.
 - Leave access logs off, or leave paths and queries out: some addresses hold secrets.
+
+### Through a Cloudflare tunnel
+
+A tunnel makes the server reachable from the internet without an open port, instead of a proxy of your own. Use names side by
+side (step 1): Cloudflare's free certificate covers one level. Give the three names one ingress rule each, all to
+`http://127.0.0.1:8787`, with proxied `CNAME` records to the tunnel.
+
+- Cloudflare ends the encryption, so it could read everything that passes, as whoever runs your proxy can.
+- One request carries up to 100 MB on the free plan. A larger upload, or part of a Pi's backup, is refused.
+- Turn off features of the zone that change pages, such as Email Address Obfuscation and Rocket Loader.
+- OpenRadius forbids Cloudflare's cache to keep anything it answers.
 
 ## 4. Your account
 

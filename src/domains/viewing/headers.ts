@@ -57,8 +57,17 @@ export function programRequestHeaders(request: IncomingMessage): HeaderPairs {
 	});
 }
 
-/** Answers nobody passes on: they reach past the origin, to the whole domain's site data or to another server. */
-const FAR_REACHING = new Set(["clear-site-data", "alt-svc"]);
+/**
+ * Answers nobody passes on: they reach past the origin, to the whole domain's site data, to another server or to the
+ * caches between here and the browser, which don't know who may see what.
+ */
+const FAR_REACHING = new Set([
+	"clear-site-data",
+	"alt-svc",
+	"cdn-cache-control",
+	"cloudflare-cdn-cache-control",
+	"surrogate-control",
+]);
 
 /** The answer's headers as a browser gets them from the Pi's page. */
 export function pageAnswerHeaders(headers: HeaderPairs): HeaderPairs {

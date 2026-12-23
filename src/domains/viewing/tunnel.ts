@@ -54,6 +54,7 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 			const accounts = yield* Accounts;
 			const tokens = yield* Tokens;
 			const { shell, gateway, tunnel } = settings;
+			const [shellHost, gatewayHost] = [new URL(shell).host, new URL(gateway).host];
 			const exchanges = new AttemptLimit(60, 60_000);
 
 			// Whoever loses a view loses what it has open.
@@ -120,7 +121,8 @@ export class Tunnel extends Context.Service<Tunnel, TunnelShape>()("openradius/v
 			};
 
 			return Tunnel.of({
-				serves: (host) => host.endsWith(`.${tunnel.suffix}`),
+				// The web app and the gateway may lie beside the tunnel's names.
+				serves: (host) => host.endsWith(`.${tunnel.suffix}`) && host !== shellHost && host !== gatewayHost,
 				request: (request, response, relayed) => {
 					const host = tunnelHost(settings, request.headers.host ?? "");
 					if (host === undefined) return notice(response, 404, "There is nothing here.");

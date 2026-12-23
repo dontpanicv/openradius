@@ -53,7 +53,11 @@ export function readSettings(env: Environment): SettingsShape {
 		fail("OPENRADIUS_GATEWAY and OPENRADIUS_SHELL must be different hosts");
 	}
 	for (const [name, value] of Object.entries({ OPENRADIUS_GATEWAY: gateway, OPENRADIUS_SHELL: shell })) {
-		if (`.${new URL(value).host}`.endsWith(`.${tunnel.suffix}`)) fail(`${name} must not be under OPENRADIUS_TUNNEL`);
+		// They may lie beside the tunnel's names, where one wildcard certificate covers all, but not be one of them.
+		const label = new URL(value).host.slice(0, -tunnel.suffix.length - 1);
+		if (new URL(value).host.endsWith(`.${tunnel.suffix}`) && /^((fwd|pub|art)--.*|[0-9a-f]{32})$/.test(label)) {
+			fail(`${name} must not have the form of a name under OPENRADIUS_TUNNEL`);
+		}
 	}
 	return {
 		gateway,

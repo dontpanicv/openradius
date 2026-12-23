@@ -80,6 +80,7 @@ describe("a request through the relay", () => {
 		const id = opened.connection_id;
 		const given = [
 			["set-cookie", "a=b; Domain=radius.localhost"],
+			["cdn-cache-control", "public"],
 			["clear-site-data", '"cookies"'],
 			["x-radius-admit", id],
 			["x-kept", "yes"],
@@ -89,7 +90,7 @@ describe("a request through the relay", () => {
 		host.send(id, "end");
 		const response = await answer;
 		expect(response.statusCode).toBe(201);
-		expect(response.headers).toMatchObject({ "x-kept": "yes" });
+		expect(response.headers).toMatchObject({ "x-kept": "yes", "cdn-cache-control": "no-store" });
 		for (const name of ["set-cookie", "clear-site-data", "x-radius-admit"])
 			expect(response.headers).not.toHaveProperty(name);
 		expect(String(await bodyOf(response))).toBe("hi");
