@@ -3,7 +3,7 @@
 import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
 import { isOwnRequest, mayChangeWho, mayUseForward } from "../../src/domains/viewing/fetch-site.ts";
-import { programAnswerHeaders, programRequestHeaders } from "../../src/domains/viewing/headers.ts";
+import { forOnePerson, programAnswerHeaders, programRequestHeaders } from "../../src/domains/viewing/headers.ts";
 
 const settings = { tunnel: { scheme: "https:", suffix: "tun.example.com" } } as const;
 const [mine, other] = ["a".repeat(32), "b".repeat(32)];
@@ -137,5 +137,23 @@ describe("where a visitor is", () => {
 		];
 		const headers = Object.fromEntries([...names, ...more].map((name) => [name, "1.2.3.4"]));
 		expect(programRequestHeaders(asked({ ...headers, "x-client": "kept" }))).toEqual([["x-client", "kept"]]);
+	});
+});
+
+describe("an answer for one person", () => {
+	const caching = (...values: string[]) =>
+		forOnePerson([["x-kept", "yes"], ...values.map((value): [string, string] => ["Cache-Control", value])]);
+
+	it("is kept by their browser as its program says, and by nobody else", () => {
+		expect(caching()).toEqual([
+			["x-kept", "yes"],
+			["cache-control", "private"],
+		]);
+		expect(caching("public, max-age=600, immutable").at(-1)).toEqual([
+			"cache-control",
+			"private, max-age=600, immutable",
+		]);
+		expect(caching("no-store").at(-1)).toEqual(["cache-control", "private, no-store"]);
+		expect(caching("PUBLIC", "s-maxage=9, max-age=1").at(-1)).toEqual(["cache-control", "private, max-age=1"]);
 	});
 });

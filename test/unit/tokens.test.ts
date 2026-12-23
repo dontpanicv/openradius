@@ -83,6 +83,34 @@ describe("refresh tokens", () => {
 	});
 });
 
+describe("ending a sign-in by one of its tokens", () => {
+	const end = (token: string) => app.get(Tokens).revokeByToken("pi-gateway", token);
+
+	it("takes a token that still opens something", () => {
+		for (const kind of ["access", "refresh"] as const) {
+			const first = app.tokens(ann);
+			end(first[kind]);
+			expect(bearer(first.access)).toBeUndefined();
+		}
+	});
+
+	it("takes no old one", () => {
+		const first = app.tokens(ann);
+		const second = refresh(first.refresh)!;
+		expect(bearer(second.access)).toBeDefined();
+		const past = { expiresAt: Date.now() - 1 };
+		app
+			.get(Database)
+			.update(accessToken)
+			.set(past)
+			.where(eq(accessToken.hash, hashOf(first.access)))
+			.run();
+		end(first.access);
+		end(first.refresh);
+		expect(bearer(second.access)).toBeDefined();
+	});
+});
+
 describe("access tokens", () => {
 	it("end", () => {
 		const { access } = app.tokens(ann);

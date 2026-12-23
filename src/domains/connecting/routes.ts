@@ -50,7 +50,7 @@ export const connectingRoutes = Layer.unwrap(
 		const { organization } = yield* Accounts;
 		const signIns = yield* SignIns;
 		const tokens = yield* Tokens;
-		const deviceLimit = new AttemptLimit(30, 10 * 60_000);
+		const deviceLimit = new AttemptLimit(10, 10 * 60_000);
 		const enrollLimit = new AttemptLimit(30, 10 * 60_000);
 		const tokenLimit = new AttemptLimit(300, 60_000);
 

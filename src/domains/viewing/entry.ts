@@ -12,7 +12,13 @@ import { type HeaderPairs, type Holder, type Opening, type Principal, Relay, typ
 import { Cookies } from "./cookies.ts";
 import { isOwnRequest, mayUseForward } from "./fetch-site.ts";
 import { GUEST_MS, Guests } from "./guests.ts";
-import { pageAnswerHeaders, pageRequestHeaders, programAnswerHeaders, programRequestHeaders } from "./headers.ts";
+import {
+	forOnePerson,
+	pageAnswerHeaders,
+	pageRequestHeaders,
+	programAnswerHeaders,
+	programRequestHeaders,
+} from "./headers.ts";
 import { Views } from "./views.ts";
 
 type HostLink = NonNullable<ReturnType<Relay["Service"]["link"]>>;
@@ -92,7 +98,7 @@ export class Entries extends Context.Service<
 					opening: { ...opening, principal: user(view.userId) },
 					holder: { stands: () => views.stands(view) },
 					link: relay.link(view.serverId),
-					answer: programAnswerHeaders,
+					answer: (headers) => forOnePerson(programAnswerHeaders(headers)),
 				};
 			};
 
@@ -155,7 +161,7 @@ export class Entries extends Context.Service<
 						holder: { stands },
 						link: relay.link(server),
 						answer: (headers) => [
-							...pageAnswerHeaders(headers),
+							...forOnePerson(pageAnswerHeaders(headers)),
 							...(told?.(headers) ?? []).map((cookie) => ["set-cookie", cookie] as const),
 						],
 					};

@@ -110,3 +110,17 @@ export function cookieOf(request: IncomingMessage, name: string): string | undef
 		.map((pair) => pair.slice(name.length + 1));
 	return values.length === 1 ? values[0] : undefined;
 }
+
+/**
+ * An answer meant for one person, said so to every cache on its way: the browser's own may keep it as the program says,
+ * a shared one may not.
+ */
+export function forOnePerson(headers: HeaderPairs): HeaderPairs {
+	const isCaching = ([name]: readonly [string, string]) => name.toLowerCase() === "cache-control";
+	const said = headers
+		.filter(isCaching)
+		.flatMap(([, value]) => value.split(","))
+		.map((part) => part.trim())
+		.filter((part) => part !== "" && !/^(public|private|s-maxage)\b/i.test(part));
+	return [...headers.filter((pair) => !isCaching(pair)), ["cache-control", ["private", ...said].join(", ")]];
+}

@@ -8,7 +8,7 @@
 // is answered again, since the first answer may have been lost on the way. Once a new one was used, the old one coming
 // back means two clients hold it: the grant ends.
 
-import { and, desc, eq, inArray, lt, lte, ne } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, lte, ne } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Changes, tellAll } from "../../platform/changes.ts";
 import { Database } from "../../platform/database.ts";
@@ -227,16 +227,19 @@ export class Tokens extends Context.Service<Tokens, TokensShape>()("openradius/t
 				revoke,
 				revokeByToken: (client, token) => {
 					const hash = hashOf(token);
+					// Only a token that still opens something ends its grant: an old one from some log must not.
+					const live = and(eq(accessToken.hash, hash), gt(accessToken.expiresAt, Date.now()));
 					const refresh =
-						db.select({ refresh: accessToken.refresh }).from(accessToken).where(eq(accessToken.hash, hash)).get()
-							?.refresh ?? hash;
+						db.select({ refresh: accessToken.refresh }).from(accessToken).where(live).get()?.refresh ?? hash;
 					const found = db
-						.select({ id: grant.id })
+						.select({ id: grant.id, state: refreshToken.state })
 						.from(refreshToken)
 						.innerJoin(grant, eq(grant.id, refreshToken.grantId))
 						.where(and(eq(refreshToken.hash, refresh), eq(grant.clientId, client)))
 						.get();
-					if (found !== undefined) revoke(found.id);
+					if (found === undefined || found.state === "dropped") return;
+					if (refresh === hash && found.state === "spent" && !answerLost(hash)) return;
+					revoke(found.id);
 				},
 				onRevoke: (listener) => void revokeListeners.push(listener),
 				changes,

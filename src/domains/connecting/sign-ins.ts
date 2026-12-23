@@ -50,7 +50,13 @@ type Device = {
 export type DeviceRequest = Pick<Device, "address" | "startedAt"> & { readonly kind: Client["kind"] };
 
 /** A person's leave for one new machine. */
-type Enrollment = { readonly person: string; readonly grant: string | undefined; readonly name: string | undefined };
+type Enrollment = {
+	/** Its end: also of one put back after a try that failed. */
+	readonly until: number;
+	readonly person: string;
+	readonly grant: string | undefined;
+	readonly name: string | undefined;
+};
 
 /** What a sign-in answers: tokens, and for a machine what it is here. */
 export type Connected = TokenSet & { readonly machine?: ServerRow };
@@ -249,7 +255,12 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 				}),
 				enroll: (person, name, grant) => {
 					const code = randomHex(16);
-					enrollments.set(code, { person, grant, name: name === undefined ? undefined : serverName(name) });
+					enrollments.set(code, {
+						until: Date.now() + ENROLLMENT_MS,
+						person,
+						grant,
+						name: name === undefined ? undefined : serverName(name),
+					});
 					return {
 						code,
 						expiresAt: Date.now() + ENROLLMENT_MS,
@@ -259,7 +270,7 @@ export class SignIns extends Context.Service<SignIns, SignInsShape>()("openradiu
 				},
 				redeemEnrollment: Effect.fnUntraced(function* (code, server, name) {
 					const enrollment = enrollments.take(code);
-					if (enrollment === undefined) return yield* refuse("invalid_grant");
+					if (enrollment === undefined || enrollment.until < Date.now()) return yield* refuse("invalid_grant");
 					// A Pi that was signed out leaves no way in behind.
 					const { person, grant } = enrollment;
 					if (grant !== undefined && !tokens.stands(grant)) return yield* refuse("invalid_grant");

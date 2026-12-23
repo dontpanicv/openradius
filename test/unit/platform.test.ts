@@ -220,9 +220,10 @@ describe("a map of things that expire", () => {
 });
 
 describe("an address read in two ways", () => {
-	it("is refused by the web app and the gateway", async () => {
+	it("is refused everywhere", async () => {
 		const app = await startApp();
-		for (const origin of [app.shell, app.gateway]) {
+		const pi = app.shell.replace("app.radius", `${"a".repeat(32)}.tun.radius`);
+		for (const origin of [app.shell, app.gateway, pi]) {
 			for (const path of ["//evil.example/api/auth/get-session", "http://evil.example/api/auth/get-session"]) {
 				expect((await send(app, origin, { path })).statusCode).toBe(400);
 			}
