@@ -3,3 +3,9 @@
 	padding-block: calc(env(safe-area-inset-top) + var(--semantic-dimension-space-padding-xx-large))
 		calc(env(safe-area-inset-bottom) + var(--semantic-dimension-space-padding-xx-large));
 }
+
+.name {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}

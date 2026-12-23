@@ -20,6 +20,7 @@
 		"try": "npm run build && node scripts/try.ts",
 		"check": "biome check . && tsc && depcruise src && stylelint 'src/**/*.css' && secretlint '**/*' && node scripts/check-private.ts",
 		"format": "biome check --write . && stylelint --fix 'src/**/*.css'",
+		"brand": "node scripts/brand/build.ts",
 		"test": "vitest run --project unit",
 		"test:e2e": "npm run build && vitest run --project e2e",
 		"test:mac": "npm run build && node scripts/check-mac-app.ts",

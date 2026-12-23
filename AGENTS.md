@@ -26,6 +26,7 @@ you learn: when the upstream code contradicts them, the code wins and the doc is
 - The stack and the reasons for it are in `docs/PLAN.md`, "Design". Use an existing library where it fits.
 - `npm run check` holds the rules that a tool can check: format, types, domain borders, design tokens, secrets and private
   names. It runs before each commit. Prefer a new lint rule to a new line here.
+- The logo, the icons and the README's drawings come from `scripts/brand/build.ts`: change them there, then `npm run brand`.
 - `npm test` runs the server against scripted hosts, `npm run test:e2e` against real Pis and browsers, `npm run test:mac`
   against the Mac app's own code (needs Xcode and the upstream checkout in `reference/pi`).
 - A change of a `schema.ts` needs `npm run db:generate`. Never edit a migration that was pushed.

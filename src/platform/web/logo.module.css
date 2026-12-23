@@ -1,0 +1,23 @@
+.mark {
+	flex: none;
+	inline-size: calc(var(--semantic-dimension-size-icon) * 1.6);
+	block-size: calc(var(--semantic-dimension-size-icon) * 1.6);
+	fill: none;
+	stroke-linecap: round;
+}
+
+.ring {
+	stroke: var(--semantic-color-icon-primary);
+	stroke-width: 7;
+}
+
+/* stylelint-disable design-tokens/no-hardcoded-token-values -- the brand's own colour, as scripts/brand/build.ts has it */
+.radius {
+	stroke: light-dark(#e4572e, #ff8a5b);
+	stroke-width: 6;
+}
+
+.tip {
+	fill: light-dark(#e4572e, #ff8a5b);
+}
+/* stylelint-enable design-tokens/no-hardcoded-token-values */

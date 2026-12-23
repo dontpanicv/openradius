@@ -1,3 +1,4 @@
+import { Mark } from "../../platform/web/logo.tsx";
 // The web app: which page an address is, and what each is made of.
 
 import { useHold, useWatch } from "@earendil-works/chord/react";
@@ -68,7 +69,12 @@ function Home(props: { servers: readonly ListedServer[] | undefined; addressOf: 
 			<Page>
 				<PageHeader.Root>
 					<PageHeader.Row>
-						<PageHeader.Title level={1}>OpenRadius</PageHeader.Title>
+						<PageHeader.Title level={1}>
+							<span className={styles.name}>
+								<Mark />
+								OpenRadius
+							</span>
+						</PageHeader.Title>
 						<PageHeader.Actions>
 							<Button hierarchy="secondary" pending={leave.pending} onClick={() => void leave.run()}>
 								Sign out
