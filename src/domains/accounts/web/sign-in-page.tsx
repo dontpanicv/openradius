@@ -1,14 +1,15 @@
 import { PasskeyIcon } from "@earendil-works/elanor-icons-react";
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { useCallback, useState } from "react";
 import { Centered } from "../../../platform/web/centered.tsx";
 import { useAction } from "../../../platform/web/objects.ts";
-import { authClient } from "./auth-client.ts";
+import { authClient, googleProblem, hasGoogle, signInWithGoogle } from "./auth-client.ts";
+import { GoogleButton } from "./google-button.tsx";
 
-/** Signs in with a passkey, then loads the page again as that person. */
+/** Signs in with Google or a passkey, then shows the page again as that person. */
 export function SignInPage() {
-	const [problem, setProblem] = useState<string>();
-	const signIn = useAction(
+	const [problem, setProblem] = useState<string | undefined>(googleProblem);
+	const passkey = useAction(
 		useCallback(async () => {
 			setProblem(undefined);
 			const { error } = await authClient.signIn.passkey();
@@ -16,15 +17,30 @@ export function SignInPage() {
 			else location.reload();
 		}, []),
 	);
+	const google = useAction(useCallback(async () => setProblem(await signInWithGoogle()), []));
 	return (
 		<Centered title="OpenRadius" text="Sign in to reach your Pis.">
-			<Button iconStart={<PasskeyIcon />} pending={signIn.pending} onClick={() => void signIn.run()}>
-				Sign in with a passkey
-			</Button>
+			<Stack align="stretch" gap="small">
+				{hasGoogle ? (
+					<GoogleButton pending={google.pending} onClick={() => void google.run()}>
+						Continue with Google
+					</GoogleButton>
+				) : null}
+				<Button
+					hierarchy={hasGoogle ? "tertiary" : "primary"}
+					iconStart={<PasskeyIcon />}
+					pending={passkey.pending}
+					onClick={() => void passkey.run()}
+				>
+					Sign in with a passkey
+				</Button>
+			</Stack>
 			{problem === undefined ? null : <Text role="alert">{problem}</Text>}
-			<Text>
-				No passkey on this device? Open your account on a device where you are signed in and choose “Add a device”.
-			</Text>
+			{hasGoogle ? null : (
+				<Text>
+					No passkey on this device? Open your account on a device where you are signed in and choose “Add a device”.
+				</Text>
+			)}
 		</Centered>
 	);
 }

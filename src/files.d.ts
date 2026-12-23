@@ -4,3 +4,9 @@ declare module "*.module.css" {
 }
 
 declare module "*.css";
+
+/** An image's address once built. */
+declare module "*.svg" {
+	const address: string;
+	export default address;
+}

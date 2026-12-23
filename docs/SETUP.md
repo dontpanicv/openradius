@@ -57,6 +57,27 @@ With another proxy:
 
 ## 4. Your account
 
+### With Google
+
+Put a Google client and the addresses of those who may have an account in `.env`:
+
+```sh
+OPENRADIUS_GOOGLE_CLIENT_ID=….apps.googleusercontent.com
+OPENRADIUS_GOOGLE_CLIENT_SECRET=…
+OPENRADIUS_GOOGLE_EMAILS=you@example.com,partner@example.com
+```
+
+The client is a web application in the [Google Cloud console](https://console.cloud.google.com/auth/clients), with the
+redirect address `https://app.example.com/api/auth/callback/google`.
+
+The first address is the owner's. Nobody else gets an account, not by a link either. An address you take off the list can't
+sign in with Google again; to end what it has open, remove the person under **People** too. Set this up before you make an
+account by link: Google doesn't take that one over.
+
+Invite links of a Pi still let people into that Pi without an account.
+
+### With a passkey
+
 ```sh
 npm run link
 ```

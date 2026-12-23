@@ -13,7 +13,11 @@ export const People = remote("openradius.people", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { people: arr(ListedPerson) },
+	state: {
+		people: arr(ListedPerson),
+		/** Whether links make accounts: not where the server's settings list who may have one. */
+		byLink: bool(),
+	},
 	methods: {
 		/** A one-time link that makes another person's account. */
 		add: method(undefined, str()),

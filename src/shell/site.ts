@@ -32,7 +32,7 @@ export class Site extends Context.Service<
 	static readonly layer = Layer.effect(
 		Site,
 		Effect.gen(function* () {
-			const { shell, gateway, tunnel } = yield* Settings;
+			const { shell, gateway, tunnel, google } = yield* Settings;
 			const auth = toNodeHandler((yield* Accounts).auth);
 			const { files, html } = yield* Effect.try({
 				try: () => {
@@ -43,7 +43,10 @@ export class Site extends Context.Service<
 						.map((entry) => join(entry.parentPath, entry.name));
 					return {
 						files: new Map(paths.map((path) => [path.slice(BUILT.length), readFileSync(path)])),
-						html: readFileSync(join(BUILT, "index.html")),
+						html: readFileSync(join(BUILT, "index.html"), "utf8").replace(
+							"<!-- google -->",
+							google === undefined ? "" : '<meta name="openradius-google" content="" />',
+						),
 					};
 				},
 				catch: () => new NotBuilt({ message: "The web app is not built: run `npm run build` first" }),

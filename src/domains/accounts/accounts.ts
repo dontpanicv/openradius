@@ -22,6 +22,8 @@ export type SignedIn = { readonly person: Person; readonly session: string };
 type AccountsShape = {
 	readonly auth: Auth;
 	readonly organization: Organization;
+	/** Whether links make accounts here: not where a list says who may have one. */
+	readonly byLink: boolean;
 	/** Who sent `headers` (its session cookie), if they are signed in. */
 	readonly signedIn: (headers: Headers) => Effect.Effect<SignedIn | undefined>;
 	readonly person: (id: string) => Person | undefined;
@@ -84,6 +86,8 @@ export class Accounts extends Context.Service<Accounts, AccountsShape>()("openra
 				.onConflictDoNothing()
 				.run();
 			const { organization, organizationName, secret } = db.select().from(installation).get()!;
+			/** Whether links make accounts: with a list of who may have one, only that list does. */
+			const byLink = settings.google === undefined;
 			const ownerId = () => db.select({ owner: installation.owner }).from(installation).get()?.owner ?? undefined;
 			const asPerson = ({ id, name }: { id: string; name: string }): Person => ({ id, name, owner: id === ownerId() });
 
@@ -92,7 +96,7 @@ export class Accounts extends Context.Service<Accounts, AccountsShape>()("openra
 				database: db,
 				secret,
 				makeAccount: (kind, name) => {
-					if (kind === "new-owner" && ownerId() !== undefined) return undefined;
+					if (!byLink || (kind === "new-owner" && ownerId() !== undefined)) return undefined;
 					const id = newId("usr");
 					const at = new Date();
 					db.transaction((tx) => {
@@ -103,6 +107,12 @@ export class Accounts extends Context.Service<Accounts, AccountsShape>()("openra
 					});
 					changes.tell();
 					return id;
+				},
+				accountMade: (id, email) => {
+					if (ownerId() === undefined && email === settings.google?.emails[0]) {
+						db.update(installation).set({ owner: id }).run();
+					}
+					changes.tell();
 				},
 				sessionEnded: (ended) => {
 					tellAll(sessionListeners, ended);
@@ -122,7 +132,12 @@ export class Accounts extends Context.Service<Accounts, AccountsShape>()("openra
 					return found && asPerson(found);
 				},
 				people: () => db.select().from(user).orderBy(user.createdAt).all().map(asPerson),
-				signInLink: (person = ownerId()) => link(person ?? ("new-owner" satisfies NewAccount)),
+				byLink,
+				signInLink: (person = ownerId()) => {
+					// Google makes the owner's account.
+					if (person === undefined && !byLink) return settings.shell;
+					return link(person ?? ("new-owner" satisfies NewAccount));
+				},
 				memberLink: () => link("new-member" satisfies NewAccount),
 				remove: (person) => {
 					// Listeners get ids that are accounts', never whatever was asked: some name files by them.

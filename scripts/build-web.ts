@@ -25,7 +25,7 @@ const { metafile } = await build({
 	minify: true,
 	metafile: true,
 	define: { "process.env.NODE_ENV": '"production"' },
-	loader: { ".woff2": "file" },
+	loader: { ".woff2": "file", ".svg": "file" },
 	logLevel: "warning",
 });
 

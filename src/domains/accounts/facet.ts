@@ -15,8 +15,10 @@ export const accountsFacet = Effect.map(Accounts, (accounts) =>
 			};
 			return {
 				people: followed(self, accounts.changes, () => (isOwner() ? accounts.people().map((one) => ({ ...one })) : [])),
+				byLink: constant(accounts.byLink),
 				add: async () => {
 					checkOwner();
+					if (!accounts.byLink) throw forbidden("The settings of this server list who has an account.");
 					return accounts.memberLink();
 				},
 				remove: async ({ id }) => {

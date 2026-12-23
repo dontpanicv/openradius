@@ -11,7 +11,7 @@ Pi, Pi Roam and Radius. It implements the parts of Radius's protocol that the op
 
 ## What it does
 
-- **Sign-in** for Pis, machines and people
+- **Sign-in** for Pis, machines and people, with passkeys or Google
 - **Directory** of your Pis and machines, with their online status
 - **Relay** so a Pi opens in a browser, on a phone and in the Pi Roam desktop app
 - **Machines** added with one command, without SSH access

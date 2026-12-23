@@ -11,6 +11,7 @@ import { type ListedPerson, People } from "../contract.ts";
 export function PeopleSection() {
 	const object = useHold(People, {});
 	const people = useWatch(object?.people) ?? [];
+	const byLink = useWatch(object?.byLink);
 	const [link, setLink] = useState<string>();
 	const [removing, setRemoving] = useState<ListedPerson>();
 	const add = useAction(useCallback(async () => setLink(await object?.add(context)), [object]));
@@ -37,7 +38,8 @@ export function PeopleSection() {
 					/>
 				))}
 			</Rows>
-			{link === undefined ? (
+			{byLink === false ? <Text>Who may have an account is in this server's settings.</Text> : null}
+			{byLink !== true ? null : link === undefined ? (
 				<Button hierarchy="secondary" pending={add.pending} onClick={() => void add.run()}>
 					Add a person
 				</Button>

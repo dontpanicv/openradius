@@ -14,6 +14,10 @@ type SettingsShape = {
 	readonly dataDir: string;
 	/** Whether browsers reach the server over https, so its cookies are `Secure` and `__Host-`. */
 	readonly secure: boolean;
+	/** Sign-in with Google, for the people with these addresses: the first is the owner. */
+	readonly google:
+		| { readonly clientId: string; readonly clientSecret: string; readonly emails: readonly string[] }
+		| undefined;
 	/** The SearXNG that agents' web searches go to, if there is one. */
 	readonly searxng: string | undefined;
 	/** Where Pis' backups go (`undefined`: with the database), and what one person's take at most. */
@@ -58,6 +62,7 @@ export function readSettings(env: Environment): SettingsShape {
 		listen: listen(env.OPENRADIUS_LISTEN || "127.0.0.1:8787"),
 		dataDir: resolve(env.OPENRADIUS_DATA || "./data"),
 		secure: tunnel.scheme === "https:",
+		google: googleOf(env),
 		searxng: env.OPENRADIUS_SEARXNG ? address(env.OPENRADIUS_SEARXNG, "OPENRADIUS_SEARXNG") : undefined,
 		backups: {
 			folder: env.OPENRADIUS_BACKUPS ? resolve(env.OPENRADIUS_BACKUPS) : undefined,
@@ -80,6 +85,19 @@ function origin(env: Environment, name: string): string {
 	const value = required(env, name).replace(/\/$/, "");
 	if (!URL.canParse(value) || new URL(value).origin !== value) fail(`${name} must be an origin`);
 	return allowed(new URL(value), name).origin;
+}
+
+/** Google's client and who may use it: all three, or none. */
+function googleOf(env: Environment): SettingsShape["google"] {
+	const { OPENRADIUS_GOOGLE_CLIENT_ID: clientId, OPENRADIUS_GOOGLE_CLIENT_SECRET: clientSecret } = env;
+	const listed = env.OPENRADIUS_GOOGLE_EMAILS;
+	if (!clientId && !clientSecret && !listed) return undefined;
+	const emails = (listed ?? "").split(",").map((email) => email.trim().toLowerCase());
+	if (!clientId || !clientSecret) fail("OPENRADIUS_GOOGLE_CLIENT_ID and OPENRADIUS_GOOGLE_CLIENT_SECRET go together");
+	if (!emails.every((email) => /^[^\s@]+@[^\s@]+$/.test(email))) {
+		fail("OPENRADIUS_GOOGLE_EMAILS must name who may sign in: addresses with commas between them");
+	}
+	return { clientId, clientSecret, emails };
 }
 
 function positive(value: string, name: string): number {

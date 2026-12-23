@@ -2,7 +2,7 @@ import { Button, SkeletonText, Stack, Text } from "@earendil-works/elanor-react"
 import { useCallback, useEffect, useState } from "react";
 import { Centered } from "../../../platform/web/centered.tsx";
 import { useAction } from "../../../platform/web/objects.ts";
-import { authClient } from "../../accounts/web.ts";
+import { authClient, GoogleButton, hasGoogle, signInWithGoogle } from "../../accounts/web.ts";
 import type { JoinInfo } from "../join-routes.ts";
 
 const JOIN_PATH = /^\/j\/([0-9a-z]+)\/([\w.~-]+)$/;
@@ -40,6 +40,13 @@ export function JoinPage() {
 			if (error) throw new Error(error.message);
 			await enter.run("account");
 		}, [enter.run]),
+	);
+
+	const google = useAction(
+		useCallback(async () => {
+			const problem = await signInWithGoogle();
+			if (problem !== undefined) throw new Error(problem);
+		}, []),
 	);
 
 	if (info === undefined && failed) {
@@ -84,16 +91,23 @@ export function JoinPage() {
 					</Button>
 				)}
 				{info.me === null ? (
-					<Button hierarchy="tertiary" pending={signIn.pending} onClick={() => void signIn.run()}>
-						I have an account here
-					</Button>
+					<>
+						{hasGoogle ? (
+							<GoogleButton pending={google.pending} onClick={() => void google.run()}>
+								Sign in with Google first
+							</GoogleButton>
+						) : null}
+						<Button hierarchy="tertiary" pending={signIn.pending} onClick={() => void signIn.run()}>
+							{hasGoogle ? "Sign in with a passkey first" : "I have an account here"}
+						</Button>
+					</>
 				) : (
 					<Button hierarchy="tertiary" onClick={() => void enter.run("guest")}>
 						Continue without my account
 					</Button>
 				)}
 			</Stack>
-			{enter.failed || signIn.failed ? <Text role="alert">That did not work. Try again.</Text> : null}
+			{enter.failed || signIn.failed || google.failed ? <Text role="alert">That did not work. Try again.</Text> : null}
 		</Centered>
 	);
 }

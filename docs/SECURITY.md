@@ -27,6 +27,8 @@ What a person may do *inside* a Pi is up to the Pi. This server only tells it, t
   one domain count as the same site for cookies. Only the web app may frame a Pi.
 - **Stolen or guessed codes and links.** They are random, short-lived and work once; codes that people type have attempt
   limits. An invite link lasts as long as the Pi says.
+- **Accounts nobody meant to give.** They are made by one-time links alone, or, with Google set up, for the listed and
+  verified addresses alone, asked again at each sign-in. Google's own tokens are not kept.
 - **A stolen refresh token.** It is exchanged each hour. When both the thief and the Pi use it, that sign-in ends.
 - **A stolen database.** Tokens and links are stored as hashes. Browser sessions are not: they are signed with a secret
   that is in the same file. Remove the file's reader first, then sign everyone out by deleting `data/` or the accounts.

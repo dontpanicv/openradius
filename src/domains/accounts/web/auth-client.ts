@@ -3,6 +3,7 @@
 import { passkeyClient } from "@better-auth/passkey/client";
 import type { BetterAuthClientPlugin } from "better-auth/client";
 import { createAuthClient } from "better-auth/react";
+import type { NOT_LISTED } from "../auth.ts";
 import type { signInLink } from "../sign-in-link.ts";
 
 const signInLinkClient = {
@@ -28,4 +29,25 @@ export function deviceName(): string {
 	if (/Android/.test(agent)) return "Android";
 	if (/Windows/.test(agent)) return "Windows";
 	return "This device";
+}
+
+/** Whether this server signs people in with Google: its page says so. */
+export const hasGoogle = document.querySelector('meta[name="openradius-google"]') !== null;
+
+/** Leaves for Google, and comes back to where the page is now. Why not, when it didn't. */
+export async function signInWithGoogle(): Promise<string | undefined> {
+	const { pathname, search } = location;
+	const here = new URLSearchParams(search);
+	here.delete("error");
+	const callbackURL = `${location.origin}${pathname}${here.size === 0 ? "" : `?${here}`}`;
+	const { error } = await authClient.signIn.social({ provider: "google", callbackURL, errorCallbackURL: callbackURL });
+	return error ? (error.message ?? "That did not work. Try again.") : undefined;
+}
+
+/** What went wrong at Google or on the way back, if this page was opened because of it. */
+export function googleProblem(): string | undefined {
+	const error = new URLSearchParams(location.search).get("error");
+	if (error === null) return undefined;
+	if (error === ("not_listed" satisfies typeof NOT_LISTED)) return "That Google account may not sign in here.";
+	return error === "access_denied" ? undefined : "Signing in with Google did not work. Try again.";
 }
